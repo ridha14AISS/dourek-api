@@ -1,0 +1,82 @@
+<?php
+
+use App\Http\Controllers\Api\Citizen\ReceiptController as CitizenReceiptController;
+use App\Http\Controllers\Api\Admin\AgentController as AdminAgentController;
+use App\Http\Controllers\Api\Admin\CleanupController as AdminCleanupController;
+use App\Http\Controllers\Api\Admin\ClosedDayController as AdminClosedDayController;
+use App\Http\Controllers\Api\Admin\SlotController as AdminSlotController;
+use App\Http\Controllers\Api\Admin\StatsController as AdminStatsController;
+use App\Http\Controllers\Api\Agent\AppointmentController as AgentAppointmentController;
+use App\Http\Controllers\Api\Agent\DossierController as AgentDossierController;
+use App\Http\Controllers\Api\Agent\ReviewController as AgentReviewController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Citizen\AppointmentController as CitizenAppointmentController;
+use App\Http\Controllers\Api\Citizen\DossierController as CitizenDossierController;
+use App\Http\Controllers\Api\Citizen\DossierDocumentController as CitizenDossierDocumentController;
+use App\Http\Controllers\Api\Citizen\NotificationController as CitizenNotificationController;
+use App\Http\Controllers\Api\Citizen\SlotController;
+use App\Http\Controllers\Api\RequirementController;
+use App\Http\Controllers\Api\TrackController;
+use Illuminate\Support\Facades\Route;
+
+// عامة
+Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/track', TrackController::class)->middleware('throttle:track');
+Route::get('/requirements', RequirementController::class);
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/me', [AuthController::class, 'me']);
+
+        // المواطن فقط
+    Route::middleware('role:citizen')->prefix('citizen')->group(function () {
+        Route::get('/slots', [SlotController::class, 'index']);
+        Route::get('/dossiers', [CitizenDossierController::class, 'index']);
+        Route::post('/dossiers', [CitizenDossierController::class, 'store']);
+        Route::get('/dossiers/{dossier}', [CitizenDossierController::class, 'show']);
+        Route::delete('/dossiers/{dossier}', [CitizenDossierController::class, 'destroy']);
+        Route::post('/dossiers/{dossier}/documents', [CitizenDossierDocumentController::class, 'update']);
+        Route::post('/appointments/{appointment}/cancel', [CitizenAppointmentController::class, 'cancel']);
+        Route::post('/appointments/{appointment}/reschedule', [CitizenAppointmentController::class, 'reschedule']);
+        Route::get('/appointments/{appointment}/receipt', CitizenReceiptController::class);
+        Route::get('/notifications', [CitizenNotificationController::class, 'index']);
+        Route::post('/notifications/read-all', [CitizenNotificationController::class, 'readAll']);
+        Route::delete('/notifications/read', [CitizenNotificationController::class, 'destroyRead']);
+        Route::delete('/notifications/{id}', [CitizenNotificationController::class, 'destroy']);
+        Route::post('/notifications/{id}/read', [CitizenNotificationController::class, 'read']);
+    });
+
+    // العون والمدير (المدير يملك صلاحيات العون)
+    Route::middleware('role:agent,admin')->prefix('agent')->group(function () {
+        Route::get('/appointments', [AgentAppointmentController::class, 'index']);
+        Route::post('/check-in', [AgentAppointmentController::class, 'checkIn']);
+        Route::get('/dossiers/{dossier}', [AgentDossierController::class, 'show']);
+        Route::get('/documents/{document}', [AgentDossierController::class, 'document']);
+        Route::patch('/dossiers/{dossier}/status', [AgentDossierController::class, 'updateStatus']);
+        Route::get('/review-queue', [AgentReviewController::class, 'queue']);
+        Route::post('/dossiers/{dossier}/review', [AgentReviewController::class, 'store']);
+    });
+
+    // المدير فقط
+    Route::middleware('role:admin')->prefix('admin')->group(function () {
+        Route::get('/slots', [AdminSlotController::class, 'index']);
+        Route::post('/slots', [AdminSlotController::class, 'store']);
+        Route::patch('/slots/{slot}', [AdminSlotController::class, 'update']);
+        Route::delete('/slots/{slot}', [AdminSlotController::class, 'destroy']);
+
+        Route::get('/closed-days', [AdminClosedDayController::class, 'index']);
+        Route::post('/closed-days', [AdminClosedDayController::class, 'store']);
+        Route::delete('/closed-days/{closedDay}', [AdminClosedDayController::class, 'destroy']);
+
+        Route::get('/agents', [AdminAgentController::class, 'index']);
+        Route::post('/agents', [AdminAgentController::class, 'store']);
+        Route::patch('/agents/{agent}', [AdminAgentController::class, 'update']);
+        Route::delete('/agents/{agent}', [AdminAgentController::class, 'destroy']);
+
+        Route::get('/stats', AdminStatsController::class);
+
+        Route::get('/cleanup', [AdminCleanupController::class, 'preview']);
+        Route::post('/cleanup', [AdminCleanupController::class, 'purge']);
+    });
+});
