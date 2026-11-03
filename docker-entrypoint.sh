@@ -24,5 +24,8 @@ if [ "${SEED_ON_BOOT:-true}" = "true" ]; then
     php artisan db:seed --force
 fi
 
-exec apache2-foreground
+# تشغيل المجدول وعامل الطابور في الخلفية لضمان تنفيذ EF17 والتذكيرات والإشعارات تلقائيًا
+php artisan schedule:work >> storage/logs/scheduler.log 2>&1 &
+php artisan queue:work --sleep=3 --tries=3 --timeout=60 >> storage/logs/worker.log 2>&1 &
 
+exec apache2-foreground

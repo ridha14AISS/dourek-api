@@ -16,6 +16,7 @@ class AppointmentResource extends JsonResource
             'date'       => $this->timeSlot->slot_date->toDateString(),
             'start_time' => substr($this->timeSlot->start_time, 0, 5),
             'end_time'   => substr($this->timeSlot->end_time, 0, 5),
+            'excused_at' => $this->excused_at?->toIso8601String(),
             'dossier'    => DossierResource::make($this->whenLoaded('dossier')),
         ];
     }

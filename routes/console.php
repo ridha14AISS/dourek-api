@@ -2,13 +2,21 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// تعليم الغائبين كل 15 دقيقة (EF17)
+// تعليم الغائبين كل 15 دقيقة (EF17) مع منع التداخل وتسجيل أي تعثر
 Schedule::command('appointments:mark-absent')
     ->everyFifteenMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping(10)
+    ->onFailure(fn () => Log::critical('appointments:mark-absent failed'));
+
+// إرسال تذكيرات قبل 24 ساعة وقبل ساعتين من الموعد
+Schedule::command('appointments:send-reminders')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(5)
+    ->onFailure(fn () => Log::critical('appointments:send-reminders failed'));

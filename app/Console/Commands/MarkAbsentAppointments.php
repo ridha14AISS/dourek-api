@@ -18,35 +18,43 @@ class MarkAbsentAppointments extends Command
 
     public function handle(): int
     {
-        $count = 0;
+        $count  = 0;
+        $grace  = (int) config('appointments.absence_grace_minutes', 10);
+        $cutoff = now()->subMinutes($grace);
 
         Appointment::where('status', AppointmentStatus::Booked->value)
-            ->whereHas('timeSlot', fn ($q) =>
-                $q->whereRaw('TIMESTAMP(slot_date, end_time) < ?', [now()->toDateTimeString()]))
+            ->whereHas('timeSlot', fn ($q) => $q->where('ends_at', '<', $cutoff))
             ->chunkById(100, function ($appointments) use (&$count) {
                 foreach ($appointments as $candidate) {
-                    $appointment = DB::transaction(function () use ($candidate) {
-                        // نقفل الموعد ونعيد قراءته: قد يكون العون مسحه قبل لحظات
+                    $missed = DB::transaction(function () use ($candidate) {
+                        // نقفل الموعد والملف ونعيد قراءتهما: قد يكون العون سجّل الحضور للتو
                         $appointment = Appointment::whereKey($candidate->id)
                             ->lockForUpdate()
-                            ->with(['dossier.user', 'timeSlot']) // 'user' = اسم علاقة الملف بالمواطن
+                            ->with('timeSlot')
                             ->first();
 
                         if (! $appointment || $appointment->status !== AppointmentStatus::Booked) {
                             return null;
                         }
 
+                        $dossier = $appointment->dossier()->lockForUpdate()->with('user')->first();
+                        if (! $dossier) {
+                            return null;
+                        }
+
                         $appointment->update(['status' => AppointmentStatus::Missed]);
-                        $appointment->dossier->changeStatus(
+                        $dossier->changeStatus(
                             DossierStatus::Absent,
                             null,
                             'لم يحضر في موعده'
                         );
 
+                        $appointment->setRelation('dossier', $dossier);
+
                         return $appointment;
                     });
 
-                    if (! $appointment) {
+                    if (! $missed) {
                         continue;
                     }
 
@@ -54,7 +62,7 @@ class MarkAbsentAppointments extends Command
 
                     // بعد نجاح المعاملة: الإشعار لا يُفشل التعليم إن تعثر
                     try {
-                        $appointment->dossier->user?->notify(new AppointmentMissed($appointment)); // نفس الاسم هنا
+                        $missed->dossier->user?->notify(new AppointmentMissed($missed));
                     } catch (Throwable $e) {
                         report($e);
                     }

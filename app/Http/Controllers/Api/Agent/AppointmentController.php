@@ -6,7 +6,10 @@ use App\Enums\AppointmentStatus;
 use App\Enums\DossierStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AppointmentResource;
+use App\Http\Resources\DossierResource;
 use App\Models\Appointment;
+use App\Models\Dossier;
+use App\Models\DossierStatusLog;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +73,75 @@ class AppointmentController extends Controller
         });
 
         return AppointmentResource::make($appointment);
+    }
+
+    /**
+     * إلغاء الغياب من العون أو المدير:
+     * - mode = excuse   : عذر مقبول (يبقى الغياب لكن لا يُحتسب في العقوبة)
+     * - mode = attended : خطأ في الوسم (المواطن حضر فعلًا، فيُصحَّح الموعد والملف)
+     */
+    public function revertAbsence(Request $request, Appointment $appointment): DossierResource
+    {
+        $data = $request->validate([
+            'mode'   => ['required', 'in:excuse,attended'],
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
+
+        $dossier = DB::transaction(function () use ($appointment, $data, $request) {
+            $appt = Appointment::whereKey($appointment->id)
+                ->lockForUpdate()
+                ->with('timeSlot')
+                ->firstOrFail();
+
+            $dossier = $appt->dossier()
+                ->lockForUpdate()
+                ->with(['citizen', 'documents'])
+                ->firstOrFail();
+
+            if ($appt->status !== AppointmentStatus::Missed) {
+                throw ValidationException::withMessages([
+                    'appointment' => ['الموعد ليس في حالة غياب.'],
+                ]);
+            }
+
+            if ($data['mode'] === 'excuse') {
+                $appt->update(['excused_at' => now()]); // يبقى الملف absent ولا يُحتسب في العقوبة
+            } else {
+                // حماية RG02: لا يوجد ملف نشط آخر لنفس الوثيقة
+                $hasActive = Dossier::where('citizen_id', $dossier->citizen_id)
+                    ->where('document_type', $dossier->document_type->value)
+                    ->where('id', '!=', $dossier->id)
+                    ->whereIn('status', DossierStatus::activeValues())
+                    ->exists();
+
+                if ($hasActive) {
+                    throw ValidationException::withMessages([
+                        'appointment' => ['للمواطن موعد نشط آخر لنفس الوثيقة.'],
+                    ]);
+                }
+
+                $appt->update([
+                    'status'        => AppointmentStatus::Attended,
+                    'checked_in_at' => now(),
+                    'checked_in_by' => $request->user()->id,
+                    'excused_at'    => null,
+                ]);
+
+                $dossier->update(['status' => DossierStatus::Received]);
+            }
+
+            DossierStatusLog::create([
+                'dossier_id'  => $dossier->id,
+                'from_status' => DossierStatus::Absent->value,
+                'to_status'   => $dossier->status->value,
+                'changed_by'  => $request->user()->id,
+                'note'        => "إلغاء الغياب ({$data['mode']}): {$data['reason']}",
+            ]);
+
+            return $dossier->refresh()->load(['citizen', 'documents', 'appointment.timeSlot']);
+        });
+
+        return DossierResource::make($dossier);
     }
 
     private function fail(string $message): never

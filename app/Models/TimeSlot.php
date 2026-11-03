@@ -19,6 +19,8 @@ class TimeSlot extends Model
     {
         return [
             'slot_date'         => 'date',
+            'starts_at'         => 'datetime',
+            'ends_at'           => 'datetime',
             'capacity'          => 'integer',
             'priority_capacity' => 'integer',
         ];
@@ -29,9 +31,23 @@ class TimeSlot extends Model
         return $this->hasMany(Appointment::class);
     }
 
+    public function waitlistEntries(): HasMany
+    {
+        return $this->hasMany(WaitlistEntry::class);
+    }
+
     public function startsAt(): Carbon
     {
-        return Carbon::parse($this->slot_date->toDateString() . ' ' . $this->start_time);
+        return $this->starts_at instanceof Carbon
+            ? $this->starts_at
+            : Carbon::parse($this->slot_date->toDateString() . ' ' . $this->start_time);
+    }
+
+    public function endsAt(): Carbon
+    {
+        return $this->ends_at instanceof Carbon
+            ? $this->ends_at
+            : Carbon::parse($this->slot_date->toDateString() . ' ' . $this->end_time);
     }
 
     /** هل أُفرجت حصة التلاميذ للجميع (قبل الموعد بأقل من 48 ساعة)؟ */

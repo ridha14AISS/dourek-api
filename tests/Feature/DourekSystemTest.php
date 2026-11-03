@@ -332,4 +332,157 @@ class DourekSystemTest extends TestCase
         $this->getJson('/api/agent/appointments')->assertOk();
         $this->getJson('/api/admin/stats')->assertOk();
     }
+
+    /** فترة السماح (Grace Period) + إلغاء الغياب (عذر مقبول أو تصحيح حضور) + عقوبة الغياب المتكرر */
+    public function test_absence_grace_period_revert_absence_and_repeat_penalty(): void
+    {
+        $citizen = $this->createCitizen();
+        $agent   = $this->createStaff(UserRole::Agent, 'agent2@dourek.test');
+        $service = app(BookingService::class);
+
+        // 1) موعد انتهى قبل 5 دقائق فقط (أقل من فترة السماح 10 دقائق) -> لا يُوسم كغائب
+        $slot1 = $this->createFutureSlot(2, 5);
+        $appt1 = $service->book($citizen, [
+            'document_type' => DocumentType::IdentityCard->value,
+            'reason'        => RequestReason::FirstTime->value,
+            'birth_date'    => '1999-05-15',
+            'birth_place'   => 'تيارت',
+            'address'       => 'حي النصر',
+            'time_slot_id'  => $slot1->id,
+        ], $this->sampleFiles());
+
+        $recentPastSlot = TimeSlot::create([
+            'slot_date'  => now()->subMinutes(5)->toDateString(),
+            'start_time' => now()->subMinutes(35)->format('H:i:s'),
+            'end_time'   => now()->subMinutes(5)->format('H:i:s'),
+            'capacity'   => 5,
+        ]);
+        $appt1->update(['time_slot_id' => $recentPastSlot->id]);
+
+        $this->artisan('appointments:mark-absent')->assertSuccessful();
+        $this->assertSame(AppointmentStatus::Booked, $appt1->fresh()->status);
+
+        // 2) نقل الموعد إلى يوم أمس (بعد فترة السماح) -> يُوسم كغائب
+        $oldSlot1 = TimeSlot::create([
+            'slot_date'  => today()->subDays(3)->toDateString(),
+            'start_time' => '09:00:00',
+            'end_time'   => '09:30:00',
+            'capacity'   => 5,
+        ]);
+        $appt1->update(['time_slot_id' => $oldSlot1->id]);
+
+        $this->artisan('appointments:mark-absent')->assertSuccessful();
+        $this->assertSame(AppointmentStatus::Missed, $appt1->fresh()->status);
+        $this->assertSame(DossierStatus::Absent, $appt1->dossier->fresh()->status);
+
+        // 3) العون يُلغي الغياب بوضع "عذر مقبول" (excuse) -> يبقى absent لكن يُسجل excused_at
+        Sanctum::actingAs($agent);
+        $this->postJson("/api/agent/appointments/{$appt1->id}/revert-absence", [
+            'mode'   => 'excuse',
+            'reason' => 'شهادة طبية مبررة',
+        ])->assertOk();
+
+        $this->assertNotNull($appt1->fresh()->excused_at);
+        $this->assertSame(DossierStatus::Absent, $appt1->dossier->fresh()->status);
+
+        // 4) العون يُصحّح خطأ الوسم إلى "حضر" (attended) -> يتحول الموعد إلى Attended والملف إلى Received
+        $this->postJson("/api/agent/appointments/{$appt1->id}/revert-absence", [
+            'mode'   => 'attended',
+            'reason' => 'حضر المواطن وتعذّر المسح الضوئي حينها',
+        ])->assertOk();
+
+        $this->assertSame(AppointmentStatus::Attended, $appt1->fresh()->status);
+        $this->assertSame(DossierStatus::Received, $appt1->dossier->fresh()->status);
+
+        // ننهي هذا الملف إلى جاهز حتى نختبر عقوبة 3 غيابات غير معذورة
+        $appt1->dossier->update(['status' => DossierStatus::Ready]);
+
+        // 5) إحداث 3 غيابات غير معذورة خلال النافذة الزمنية -> يُحظر المواطن مؤقتًا من الحجز
+        for ($i = 1; $i <= 3; $i++) {
+            $fSlot = $this->createFutureSlot(3 + $i, 5);
+            $a     = $service->book($citizen, [
+                'document_type' => DocumentType::IdentityCard->value,
+                'reason'        => RequestReason::FirstTime->value,
+                'birth_date'    => '1999-05-15',
+                'birth_place'   => 'تيارت',
+                'address'       => 'حي النصر',
+                'time_slot_id'  => $fSlot->id,
+            ], $this->sampleFiles());
+
+            $pSlot = TimeSlot::create([
+                'slot_date'  => today()->subDays($i)->toDateString(),
+                'start_time' => '10:00:00',
+                'end_time'   => '10:30:00',
+                'capacity'   => 5,
+            ]);
+            $a->update(['time_slot_id' => $pSlot->id]);
+            $this->artisan('appointments:mark-absent')->assertSuccessful();
+        }
+
+        $this->assertNotNull($citizen->fresh()->bookingBlockedUntil());
+
+        // محاولة الحجز الرابعة تُرفض بسبب العقوبة المؤقتة
+        $blockedSlot = $this->createFutureSlot(10, 5);
+        $this->expectException(ValidationException::class);
+        $service->book($citizen, [
+            'document_type' => DocumentType::IdentityCard->value,
+            'reason'        => RequestReason::FirstTime->value,
+            'birth_date'    => '1999-05-15',
+            'birth_place'   => 'تيارت',
+            'address'       => 'حي النصر',
+            'time_slot_id'  => $blockedSlot->id,
+        ], $this->sampleFiles());
+    }
+
+    /** التذكيرات (24h/2h) + الإلغاء بضغطة واحدة عبر الرابط الموقّع + إشعار قائمة الانتظار */
+    public function test_reminders_signed_cancel_and_waitlist_notification(): void
+    {
+        $citizen1 = $this->createCitizen('100000000000000011', 'c11@dourek.test');
+        $citizen2 = $this->createCitizen('100000000000000012', 'c12@dourek.test');
+        $service  = app(BookingService::class);
+
+        // فترة بعد 24 ساعة بالضبط (ضمن نافذة 23..25 ساعة)
+        $target = now()->addHours(24);
+        $slot   = TimeSlot::create([
+            'slot_date'  => $target->toDateString(),
+            'start_time' => $target->format('H:i:s'),
+            'end_time'   => $target->copy()->addMinutes(30)->format('H:i:s'),
+            'capacity'   => 1,
+        ]);
+
+        $appointment = $service->book($citizen1, [
+            'document_type' => DocumentType::IdentityCard->value,
+            'reason'        => RequestReason::FirstTime->value,
+            'birth_date'    => '1999-05-15',
+            'birth_place'   => 'تيارت',
+            'address'       => 'حي النصر',
+            'time_slot_id'  => $slot->id,
+        ], $this->sampleFiles());
+
+        // المواطن الثاني ينضم لقائمة الانتظار على نفس الفترة الممتلئة
+        Sanctum::actingAs($citizen2);
+        $this->postJson('/api/citizen/waitlist', ['time_slot_id' => $slot->id])
+            ->assertCreated();
+
+        // تشغيل أمر التذكيرات -> يُرسل تذكير 24h مع رابط إلغاء موقّع
+        $this->artisan('appointments:send-reminders')->assertSuccessful();
+        $this->assertNotNull($appointment->fresh()->reminded_24h_at);
+
+        $reminderNotification = $citizen1->notifications()->latest()->first();
+        $this->assertNotNull($reminderNotification);
+        $this->assertSame('appointment_reminder', $reminderNotification->data['type']);
+        $cancelUrl = $reminderNotification->data['cancel_url'];
+        $this->assertNotEmpty($cancelUrl);
+
+        // المواطن الأول يلغي الموعد عبر الرابط الموقّع بضغطة واحدة
+        $pathAndQuery = parse_url($cancelUrl, PHP_URL_PATH) . '?' . parse_url($cancelUrl, PHP_URL_QUERY);
+        $this->getJson($pathAndQuery)->assertOk();
+
+        $this->assertSame(AppointmentStatus::Cancelled, $appointment->fresh()->status);
+
+        // التحقق من إشعار المواطن الثاني في قائمة الانتظار بتوفّر المقعد
+        $waitlistNotif = $citizen2->notifications()->latest()->first();
+        $this->assertNotNull($waitlistNotif);
+        $this->assertSame('slot_available', $waitlistNotif->data['type']);
+    }
 }

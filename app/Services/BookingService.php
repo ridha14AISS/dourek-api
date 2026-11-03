@@ -6,11 +6,13 @@ use App\Enums\AppointmentStatus;
 use App\Enums\DocumentType;
 use App\Enums\DossierStatus;
 use App\Enums\RequestReason;
+use App\Events\AppointmentCancelled;
 use App\Models\Appointment;
 use App\Models\ClosedDay;
 use App\Models\Dossier;
 use App\Models\TimeSlot;
 use App\Models\User;
+use App\Models\WaitlistEntry;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +35,14 @@ class BookingService
             return DB::transaction(function () use ($citizen, $data, $files, &$storedPaths) {
                 // قفل المواطن (أول عملية في المعاملة): يمنع طلبين متزامنين من تجاوز RG02
                 User::whereKey($citizen->id)->lockForUpdate()->first();
+
+                // سياسة الغياب المتكرر: منع الحجز مؤقتًا إذا بلغ الحد الأقصى للغياب غير المعذور
+                if ($blockedUntil = $citizen->bookingBlockedUntil()) {
+                    $this->fail(
+                        'time_slot_id',
+                        'تم تعليق الحجز مؤقتًا حتى تاريخ ' . $blockedUntil->format('Y-m-d') . ' بسبب تكرار الغياب عن المواعيد المحجوزة.'
+                    );
+                }
 
                 $type   = DocumentType::from($data['document_type']);
                 $reason = RequestReason::from($data['reason']);
@@ -98,6 +108,11 @@ class BookingService
                     'note'        => 'إنشاء الطلب وحجز الموعد',
                 ]);
 
+                // إذا كان المواطن مسجلًا في قائمة الانتظار لهذه الفترة، نعتبر طلبه مُلبّى
+                WaitlistEntry::where('user_id', $citizen->id)
+                    ->where('time_slot_id', $slot->id)
+                    ->delete();
+
                 return $appointment->load(['dossier', 'timeSlot']);
             });
         } catch (Throwable $e) {
@@ -112,7 +127,7 @@ class BookingService
     /** إلغاء الموعد (RG07: قبل 24 ساعة على الأقل) */
     public function cancel(Appointment $appointment, User $citizen): Appointment
     {
-        return DB::transaction(function () use ($appointment, $citizen) {
+        $cancelled = DB::transaction(function () use ($appointment, $citizen) {
             $appointment = $this->lockModifiable($appointment->id);
 
             $appointment->update(['status' => AppointmentStatus::Cancelled]);
@@ -120,6 +135,10 @@ class BookingService
 
             return $appointment->refresh()->load(['dossier', 'timeSlot']);
         });
+
+        AppointmentCancelled::dispatch($cancelled);
+
+        return $cancelled;
     }
 
     /** تأجيل الموعد إلى فترة أخرى (RG07 + RG03 + RG04) */
