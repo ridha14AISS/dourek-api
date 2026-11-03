@@ -98,9 +98,9 @@ class AppointmentController extends Controller
                 ->with(['citizen', 'documents'])
                 ->firstOrFail();
 
-            if ($appt->status !== AppointmentStatus::Missed) {
+            if ($appt->status !== AppointmentStatus::Missed || $dossier->status !== DossierStatus::Absent) {
                 throw ValidationException::withMessages([
-                    'appointment' => ['الموعد ليس في حالة غياب.'],
+                    'appointment' => ['الموعد أو الملف ليس في حالة غياب.'],
                 ]);
             }
 

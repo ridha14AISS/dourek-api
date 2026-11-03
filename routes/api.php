@@ -27,9 +27,13 @@ Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:lo
 Route::post('/track', TrackController::class)->middleware('throttle:track');
 Route::get('/requirements', RequirementController::class);
 
-// إلغاء موعد بضغطة واحدة عبر الرابط الموقّع في إشعار التذكير
-Route::match(['get', 'post'], '/appointments/{appointment}/cancel-signed', [CitizenAppointmentController::class, 'cancelSigned'])
+// إلغاء موعد عبر الرابط الموقّع في إشعار التذكير:
+// GET يعرض صفحة تأكيد آمنة ضد روبوتات معاينة الروابط، و POST فقط ينفّذ الإلغاء الفعلي
+Route::get('/appointments/{appointment}/cancel-signed', [CitizenAppointmentController::class, 'showCancelSignedConfirmation'])
     ->name('appointments.cancel-signed')
+    ->middleware('signed');
+Route::post('/appointments/{appointment}/cancel-signed', [CitizenAppointmentController::class, 'cancelSigned'])
+    ->name('appointments.cancel-signed.submit')
     ->middleware('signed');
 
 Route::middleware('auth:sanctum')->group(function () {

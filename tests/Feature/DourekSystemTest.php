@@ -385,7 +385,15 @@ class DourekSystemTest extends TestCase
         $this->assertNotNull($appt1->fresh()->excused_at);
         $this->assertSame(DossierStatus::Absent, $appt1->dossier->fresh()->status);
 
-        // 4) العون يُصحّح خطأ الوسم إلى "حضر" (attended) -> يتحول الموعد إلى Attended والملف إلى Received
+        // 4) لو تغيرت حالة الملف إلى حالة متقدمة (مثلًا Processing) برغم بقاء الموعد Missed، يرفض الحارس العملية
+        $appt1->dossier->update(['status' => DossierStatus::Processing]);
+        $this->postJson("/api/agent/appointments/{$appt1->id}/revert-absence", [
+            'mode'   => 'attended',
+            'reason' => 'محاولة إعادة ملف متقدم بالخطأ',
+        ])->assertStatus(422);
+
+        // نعيد الملف إلى Absent ثم نختبر التصحيح السليم إلى "حضر" (attended) -> يتحول الموعد إلى Attended والملف إلى Received
+        $appt1->dossier->update(['status' => DossierStatus::Absent]);
         $this->postJson("/api/agent/appointments/{$appt1->id}/revert-absence", [
             'mode'   => 'attended',
             'reason' => 'حضر المواطن وتعذّر المسح الضوئي حينها',
@@ -474,9 +482,15 @@ class DourekSystemTest extends TestCase
         $cancelUrl = $reminderNotification->data['cancel_url'];
         $this->assertNotEmpty($cancelUrl);
 
-        // المواطن الأول يلغي الموعد عبر الرابط الموقّع بضغطة واحدة
+        // أ) فتح الرابط الموقّع بطلب GET (معاينة الروابط التلقائية) يعرض صفحة التأكيد فقط ولا يلغي الموعد
         $pathAndQuery = parse_url($cancelUrl, PHP_URL_PATH) . '?' . parse_url($cancelUrl, PHP_URL_QUERY);
-        $this->getJson($pathAndQuery)->assertOk();
+        $this->get($pathAndQuery)
+            ->assertOk()
+            ->assertSee('تأكيد إلغاء الموعد');
+        $this->assertSame(AppointmentStatus::Booked, $appointment->fresh()->status);
+
+        // ب) إرسال طلب POST إلى الرابط الموقّع ينفذ الإلغاء فعليًا
+        $this->postJson($pathAndQuery)->assertOk();
 
         $this->assertSame(AppointmentStatus::Cancelled, $appointment->fresh()->status);
 

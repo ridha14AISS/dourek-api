@@ -11,6 +11,7 @@ use App\Models\Appointment;
 use App\Services\BookingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,9 +25,25 @@ class AppointmentController extends Controller
     }
 
     /**
-     * إلغاء الموعد بضغطة واحدة عبر الرابط الموقّع المرسل في التذكير.
+     * عرض صفحة تأكيد الإلغاء عند فتح الرابط الموقّع عبر GET:
+     * لا يُنفّذ أي تعديل عند طلب GET لحماية الموعد من برامج فحص الروابط والمعاينة التلقائية.
      */
-    public function cancelSigned(Request $request, Appointment $appointment): JsonResponse
+    public function showCancelSignedConfirmation(Request $request, Appointment $appointment): Response
+    {
+        $appointment->loadMissing(['dossier.citizen', 'timeSlot']);
+
+        return response()->view('appointments.cancel-confirm', [
+            'appointment' => $appointment,
+            'actionUrl'   => $request->fullUrl(),
+            'canCancel'   => $appointment->status === AppointmentStatus::Booked && ! $appointment->startsAt()->isPast(),
+            'cancelled'   => false,
+        ]);
+    }
+
+    /**
+     * تنفيذ إلغاء الموعد فعليًا عبر طلب POST موقّع فقط (من زر التأكيد أو من زر جرس الإشعارات).
+     */
+    public function cancelSigned(Request $request, Appointment $appointment): JsonResponse|Response
     {
         $cancelled = DB::transaction(function () use ($appointment) {
             $appt = Appointment::whereKey($appointment->id)
@@ -53,10 +70,19 @@ class AppointmentController extends Controller
                 'إلغاء من المواطن عبر رابط التذكير'
             );
 
-            return $appt->refresh()->load(['dossier', 'timeSlot']);
+            return $appt->refresh()->load(['dossier.citizen', 'timeSlot']);
         });
 
         AppointmentCancelled::dispatch($cancelled);
+
+        if (! $request->expectsJson() && ! str_contains((string) $request->header('Accept'), 'application/json')) {
+            return response()->view('appointments.cancel-confirm', [
+                'appointment' => $cancelled,
+                'actionUrl'   => $request->fullUrl(),
+                'canCancel'   => false,
+                'cancelled'   => true,
+            ]);
+        }
 
         return response()->json([
             'message' => 'تم إلغاء الموعد بنجاح وإتاحة المقعد للمنتظرين.',
