@@ -6,13 +6,15 @@ PORT="${PORT:-8080}"
 sed -ri "s/Listen [0-9]+/Listen ${PORT}/g" /etc/apache2/ports.conf
 sed -ri "s/<VirtualHost \*:[0-9]+>/<VirtualHost *:${PORT}>/g" /etc/apache2/sites-available/000-default.conf
 
-# ضمان صلاحيات الكتابة لمجلدات التخزين والكاش
+# ضمان صلاحيات الكتابة لمجلدات التخزين والكاش والسجلات
 mkdir -p storage/app/private/dossiers \
     storage/framework/cache/data \
     storage/framework/sessions \
     storage/framework/views \
     storage/logs \
-    bootstrap/cache
+    bootstrap/cache \
+    /var/log/supervisor
+touch storage/logs/scheduler.log storage/logs/worker.log
 chown -R www-data:www-data storage bootstrap/cache
 
 # مسح أي كاش قديم ثم تشغيل الترحيلات
@@ -24,8 +26,5 @@ if [ "${SEED_ON_BOOT:-true}" = "true" ]; then
     php artisan db:seed --force
 fi
 
-# تشغيل المجدول وعامل الطابور في الخلفية لضمان تنفيذ EF17 والتذكيرات والإشعارات تلقائيًا
-php artisan schedule:work >> storage/logs/scheduler.log 2>&1 &
-php artisan queue:work --sleep=3 --tries=3 --timeout=60 >> storage/logs/worker.log 2>&1 &
-
-exec apache2-foreground
+# تشغيل Supervisor لإدارة ومراقبة وإعادة تشغيل Apache + المجدول (schedule:work) + عامل الطابور (queue:work --max-time=3600) تلقائيًا
+exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf

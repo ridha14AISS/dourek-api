@@ -1,9 +1,10 @@
 FROM php:8.4-apache
 
-# تثبيت مكتبات النظام والإضافات اللازمة لـ Laravel و mPDF (توليد وصولات PDF ورموز QR)
+# تثبيت مكتبات النظام والإضافات اللازمة لـ Laravel و mPDF و Supervisor لمراقبة العمليات الخلفية
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     unzip \
+    supervisor \
     ca-certificates \
     libpng-dev \
     libjpeg62-turbo-dev \
@@ -24,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         intl \
         opcache \
     && a2enmod rewrite headers \
+    && mkdir -p /var/log/supervisor /var/run \
     && rm -rf /var/lib/apt/lists/*
 
 # نسخ Composer الرسمي
@@ -57,12 +59,12 @@ RUN composer dump-autoload --optimize --no-dev \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R 775 storage bootstrap/cache
 
-# نسخ وتجهيز سكربت بدء التشغيل (مع إزالة أي محارف CRLF قادمة من Windows)
+# نسخ إعدادات Supervisor وسكربت بدء التشغيل (مع إزالة أي محارف CRLF قادمة من Windows)
+COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+RUN sed -i 's/\r$//' /etc/supervisor/conf.d/supervisord.conf /usr/local/bin/docker-entrypoint.sh \
     && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 EXPOSE 8080
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-

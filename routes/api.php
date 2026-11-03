@@ -20,7 +20,8 @@ use App\Http\Controllers\Api\RequirementController;
 use App\Http\Controllers\Api\TrackController;
 use Illuminate\Support\Facades\Route;
 
-// عامة
+// عامة + فحص حالة الخدمة (Ping / Keep-Alive لـ UptimeRobot أو cron-job.org بجانب المسار /up)
+Route::get('/up', fn () => response()->json(['status' => 'ok', 'timestamp' => now()->toIso8601String()]));
 Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:register');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/track', TrackController::class)->middleware('throttle:track');
