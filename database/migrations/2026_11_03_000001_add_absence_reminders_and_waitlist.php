@@ -10,9 +10,9 @@ return new class extends Migration
     {
         Schema::table('time_slots', function (Blueprint $table) {
             $table->dateTime('starts_at')->nullable()
-                ->storedAs('TIMESTAMP(slot_date, start_time)');
+                ->virtualAs('TIMESTAMP(slot_date, start_time)');
             $table->dateTime('ends_at')->nullable()
-                ->storedAs('TIMESTAMP(slot_date, end_time)');
+                ->virtualAs('TIMESTAMP(slot_date, end_time)');
 
             $table->index('starts_at');
             $table->index('ends_at');
