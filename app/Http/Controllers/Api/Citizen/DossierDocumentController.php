@@ -9,6 +9,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\DossierResource;
 use App\Models\Dossier;
 use App\Models\DossierDocument;
+use App\Models\User;
+use App\Notifications\DossierCorrected;
 use App\Services\DocumentRequirements;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,9 +46,10 @@ class DossierDocumentController extends Controller
 
         $stored   = [];
         $replaced = [];
+        $notify   = null; // [reviewerId, labels] إن كان الملف قد أُخطر بنقصه
 
         try {
-            DB::transaction(function () use ($dossier, $files, &$stored, &$replaced) {
+            DB::transaction(function () use ($dossier, $files, &$stored, &$replaced, &$notify) {
                 $locked = Dossier::whereKey($dossier->id)
                     ->lockForUpdate()
                     ->with('appointment.timeSlot')
@@ -62,6 +65,8 @@ class DossierDocumentController extends Controller
                 }
 
                 $correctedAt = now();
+                $wasFlagged  = $locked->review_status === ReviewStatus::NeedsCorrection;
+                $reviewerId  = $locked->reviewed_by;
 
                 foreach ($files as $kind => $file) {
                     $path     = $file->store("dossiers/{$locked->id}", 'local');
@@ -108,6 +113,10 @@ class DossierDocumentController extends Controller
                     'changed_by'  => $locked->citizen_id,
                     'note'        => "استبدال وثائق من طرف المواطن: {$labels}",
                 ]);
+
+                if ($wasFlagged) {
+                    $notify = [$reviewerId, array_map(fn ($kind) => DocumentKind::from($kind)->label(), array_keys($files))];
+                }
             });
         } catch (Throwable $e) {
             // لا نترك ملفات يتيمة إذا فشلت المعاملة
@@ -122,7 +131,28 @@ class DossierDocumentController extends Controller
             Storage::disk('local')->delete($old);
         }
 
-        return DossierResource::make($dossier->refresh()->load(['documents', 'appointment.timeSlot']));
+        $dossier->refresh()->load(['citizen', 'documents', 'appointment.timeSlot']);
+
+        // نُعلم العون الذي أخطر المواطن (وإن لم يوجد أو جُمّد حسابه فكل الأعوان النشطين)
+        if ($notify) {
+            [$reviewerId, $labels] = $notify;
+
+            $recipients = User::query()
+                ->where('role', 'agent')
+                ->where('is_active', true)
+                ->when($reviewerId, fn ($q) => $q->whereKey($reviewerId))
+                ->get();
+
+            if ($recipients->isEmpty() && $reviewerId) {
+                $recipients = User::query()->where('role', 'agent')->where('is_active', true)->get();
+            }
+
+            foreach ($recipients as $agent) {
+                $agent->notify(new DossierCorrected($dossier, $labels));
+            }
+        }
+
+        return DossierResource::make($dossier);
     }
 }
 

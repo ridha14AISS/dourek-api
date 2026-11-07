@@ -109,4 +109,43 @@ class DocumentCorrectionTest extends TestCase
             ->assertJsonPath('data.correction', null)
             ->assertJsonPath('data.review.value', 'approved');
     }
+
+    public function test_agent_who_flagged_the_dossier_is_notified_when_citizen_corrects(): void
+    {
+        $citizen = $this->user(UserRole::Citizen, ['nin' => '100000000000000001']);
+        $agent   = $this->user(UserRole::Agent, ['email' => 'agent@dourek.test']);
+        $other   = $this->user(UserRole::Agent, ['email' => 'other@dourek.test']);
+        $dossier = $this->bookDossier($citizen);
+
+        // استبدال بلا إخطار سابق: لا إشعار
+        Sanctum::actingAs($citizen);
+        $this->post("/api/citizen/dossiers/{$dossier->id}/documents", [
+            'documents' => ['birth_certificate' => $this->pdf('birth2')],
+        ], ['Accept' => 'application/json'])->assertOk();
+        $this->assertSame(0, $agent->notifications()->count());
+
+        // العون يخطر المواطن
+        Sanctum::actingAs($agent);
+        $this->postJson("/api/agent/dossiers/{$dossier->id}/review", [
+            'decision' => 'needs_correction',
+            'note'     => 'شهادة الإقامة غير واضحة',
+        ])->assertOk();
+
+        // المواطن يصحّح
+        Sanctum::actingAs($citizen);
+        $this->post("/api/citizen/dossiers/{$dossier->id}/documents", [
+            'documents' => ['residence_certificate' => $this->pdf('residence2')],
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        // الإشعار يصل للعون الذي أخطره فقط
+        $this->assertSame(1, $agent->notifications()->count());
+        $this->assertSame(0, $other->notifications()->count());
+
+        Sanctum::actingAs($agent);
+        $this->getJson('/api/agent/notifications')
+            ->assertOk()
+            ->assertJsonPath('unread_count', 1)
+            ->assertJsonPath('data.0.type', 'dossier_corrected')
+            ->assertJsonPath('data.0.data.dossier_id', $dossier->id);
+    }
 }

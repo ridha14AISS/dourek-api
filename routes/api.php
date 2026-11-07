@@ -71,6 +71,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::patch('/dossiers/{dossier}/status', [AgentDossierController::class, 'updateStatus']);
         Route::get('/review-queue', [AgentReviewController::class, 'queue']);
         Route::post('/dossiers/{dossier}/review', [AgentReviewController::class, 'store']);
+
+        // إشعارات العون (نفس المتحكم المرتبط بالمستخدم الحالي)
+        Route::get('/notifications', [CitizenNotificationController::class, 'index']);
+        Route::post('/notifications/read-all', [CitizenNotificationController::class, 'readAll']);
+        Route::delete('/notifications/read', [CitizenNotificationController::class, 'destroyRead']);
+        Route::delete('/notifications/{id}', [CitizenNotificationController::class, 'destroy']);
+        Route::post('/notifications/{id}/read', [CitizenNotificationController::class, 'read']);
     });
 
     // المدير فقط
