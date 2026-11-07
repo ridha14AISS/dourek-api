@@ -37,7 +37,7 @@ class ReviewController extends Controller
             ->orderBy('time_slots.slot_date')
             ->orderBy('time_slots.start_time')
             ->orderByDesc('dossiers.is_student_priority')
-            ->with(['dossier.citizen', 'timeSlot'])
+            ->with(['dossier.citizen', 'dossier.documents', 'timeSlot'])
             ->limit(100)
             ->get();
 
@@ -77,9 +77,13 @@ class ReviewController extends Controller
 
             $note = $decision === ReviewStatus::NeedsCorrection ? trim($data['note']) : null;
 
+            // راجع العون الملف: تُصفَّر علامات «صُحّحت» ليبدأ كل تصحيح لاحق من جديد
+            $locked->documents()->update(['corrected_at' => null]);
+
             $locked->update([
                 'review_status' => $decision,
                 'review_note'   => $note,
+                'correction_note' => null,
                 'reviewed_at'   => now(),
                 'reviewed_by'   => $agent->id,
             ]);

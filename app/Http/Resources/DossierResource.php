@@ -37,7 +37,26 @@ class DossierResource extends JsonResource
                 'kind'          => $d->kind->value,
                 'label'         => $d->kind->label(),
                 'original_name' => $d->original_name,
+                'corrected_at'  => $d->corrected_at?->toIso8601String(),
             ])),
+            // ما صحّحه المواطن بعد إخطاره، ليراه العون عند المراجعة
+            'correction'          => $this->whenLoaded('documents', function () {
+                $corrected = $this->documents->filter(fn ($d) => $d->corrected_at !== null);
+
+                if ($corrected->isEmpty()) {
+                    return null;
+                }
+
+                return [
+                    'note'         => $this->correction_note,
+                    'corrected_at' => $corrected->max('corrected_at')->toIso8601String(),
+                    'documents'    => $corrected->map(fn ($d) => [
+                        'id'    => $d->id,
+                        'kind'  => $d->kind->value,
+                        'label' => $d->kind->label(),
+                    ])->values(),
+                ];
+            }),
             'appointment'         => AppointmentResource::make($this->whenLoaded('appointment')),
         ];
     }

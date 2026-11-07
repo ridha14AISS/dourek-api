@@ -31,7 +31,7 @@ class AppointmentController extends Controller
             ->whereDate('time_slots.slot_date', $date)
             ->orderBy('time_slots.start_time')
             ->orderByDesc('dossiers.is_student_priority')
-            ->with(['dossier.citizen', 'timeSlot'])
+            ->with(['dossier.citizen', 'dossier.documents', 'timeSlot'])
             ->get();
 
         return AppointmentResource::collection($appointments);

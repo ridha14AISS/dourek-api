@@ -24,7 +24,7 @@ class Dossier extends Model
         'address',
         'status',
         'rejection_reason',
-        'review_status', 'review_note', 'reviewed_at', 'reviewed_by',
+        'review_status', 'review_note', 'correction_note', 'reviewed_at', 'reviewed_by',
     ];
 
     protected $attributes = ['review_status' => 'pending'];

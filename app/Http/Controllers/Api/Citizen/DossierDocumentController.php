@@ -61,6 +61,8 @@ class DossierDocumentController extends Controller
                     ]);
                 }
 
+                $correctedAt = now();
+
                 foreach ($files as $kind => $file) {
                     $path     = $file->store("dossiers/{$locked->id}", 'local');
                     $stored[] = $path;
@@ -74,6 +76,7 @@ class DossierDocumentController extends Controller
                         $document->update([
                             'path'          => $path,
                             'original_name' => $file->getClientOriginalName(),
+                            'corrected_at'  => $correctedAt, // يظهر للعون أن هذه الوثيقة صُحّحت
                         ]);
                     } else {
                         DossierDocument::create([
@@ -86,6 +89,8 @@ class DossierDocumentController extends Controller
                 }
 
                 $locked->update([
+                    // نحتفظ بما طلبه العون ليراه عند المراجعة بعد التصحيح
+                    'correction_note' => $locked->review_note ?: $locked->correction_note,
                     'review_status' => ReviewStatus::Pending,
                     'review_note'   => null,
                     'reviewed_at'   => null,
