@@ -106,7 +106,7 @@ class ResidenceTest extends TestCase
             ->assertJsonPath('data.wilaya_name', 'الجزائر');
 
         // الميلاد مقفل، الإقامة لا
-        $this->patchJson('/api/citizen/profile', ['birth_date' => '1991-01-01', 'birth_place' => 'وهران'])
+        $this->patchJson('/api/citizen/profile', ['birth_date' => '1991-01-01'])
             ->assertStatus(422)->assertJsonValidationErrors('birth_date');
     }
 }

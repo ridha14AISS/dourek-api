@@ -63,12 +63,11 @@ class BirthDataTest extends TestCase
 
         $this->postJson('/api/register', $base)
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['birth_date', 'birth_place']);
+            ->assertJsonValidationErrors(['birth_date']);
 
         $this->postJson('/api/register', $base + ['birth_date' => '1990-03-25', 'birth_place' => 'تيارت', 'wilaya_code' => '14', 'commune_id' => 483])
             ->assertCreated()
             ->assertJsonPath('user.birth_date', '1990-03-25')
-            ->assertJsonPath('user.birth_place', 'تيارت')
             ->assertJsonPath('user.birth_locked', false);
     }
 
@@ -78,7 +77,7 @@ class BirthDataTest extends TestCase
         Sanctum::actingAs($citizen);
 
         // قبل أي حجز: التعديل مسموح
-        $this->patchJson('/api/citizen/profile', ['birth_date' => '1990-03-26', 'birth_place' => 'وهران'])
+        $this->patchJson('/api/citizen/profile', ['birth_date' => '1990-03-26'])
             ->assertOk()
             ->assertJsonPath('data.birth_date', '1990-03-26')
             ->assertJsonPath('data.birth_locked', false);
@@ -86,15 +85,14 @@ class BirthDataTest extends TestCase
         // الحجز يأخذ البيانات من الحساب ويقفلها
         $this->post('/api/citizen/dossiers', $this->bookingPayload(), ['Accept' => 'application/json'])
             ->assertCreated()
-            ->assertJsonPath('data.dossier.birth_date', '1990-03-26')
-            ->assertJsonPath('data.dossier.birth_place', 'وهران');
+            ->assertJsonPath('data.dossier.birth_date', '1990-03-26');
 
         $this->assertNotNull($citizen->fresh()->birth_locked_at);
         Sanctum::actingAs($citizen->fresh()); // الطلب التالي يحمّل المستخدم من جديد كما في الإنتاج
         $this->getJson('/api/me')->assertJsonPath('data.birth_locked', true)->assertJsonPath('data.commune_name', 'تيارت');
 
         // بعد القفل: المواطن لا يستطيع التعديل
-        $this->patchJson('/api/citizen/profile', ['birth_date' => '1991-01-01', 'birth_place' => 'الجزائر'])
+        $this->patchJson('/api/citizen/profile', ['birth_date' => '1991-01-01'])
             ->assertStatus(422)
             ->assertJsonValidationErrors('birth_date');
         $this->assertSame('1990-03-26', $citizen->fresh()->birth_date->toDateString());
@@ -121,14 +119,12 @@ class BirthDataTest extends TestCase
             ->json('data.dossier.id');
 
         Sanctum::actingAs($agent);
-        $this->patchJson("/api/agent/dossiers/{$dossierId}/citizen-birth", ['birth_date' => '1990-05-25', 'birth_place' => 'تيسمسيلت'])
+        $this->patchJson("/api/agent/dossiers/{$dossierId}/citizen-birth", ['birth_date' => '1990-05-25'])
             ->assertOk()
-            ->assertJsonPath('data.birth_date', '1990-05-25')
-            ->assertJsonPath('data.birth_place', 'تيسمسيلت');
+            ->assertJsonPath('data.birth_date', '1990-05-25');
 
         $fresh = $citizen->fresh();
         $this->assertSame('1990-05-25', $fresh->birth_date->toDateString());
-        $this->assertSame('تيسمسيلت', $fresh->birth_place);
         $this->assertNotNull($fresh->birth_locked_at);
     }
 }

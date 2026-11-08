@@ -12,7 +12,7 @@ class ProfileController extends Controller
 {
     /**
      * بيانات الحساب التي تُدخل مرة واحدة:
-     * - الميلاد: يُقفل بعد أول حجز، وبعدها يصحّحه العون فقط.
+     * - تاريخ الميلاد: يُقفل بعد أول حجز، وبعدها يصحّحه العون فقط.
      * - الإقامة (ولاية + بلدية): قابلة للتعديل دائمًا، لأن المواطن قد ينتقل.
      * يمكن إرسال أحد الجزأين أو كليهما.
      */
@@ -22,31 +22,25 @@ class ProfileController extends Controller
 
         $data = $request->validate([
             'birth_date'  => ['sometimes', 'required', 'date', 'before:today', 'after:1900-01-01'],
-            'birth_place' => ['sometimes', 'required', 'string', 'max:100'],
             'wilaya_code' => ['sometimes', 'required', 'digits:2', 'between:1,58'],
             'commune_id'  => ['sometimes', 'required', 'integer'],
         ], [
             'birth_date.required'  => 'تاريخ الميلاد مطلوب.',
             'birth_date.before'    => 'تاريخ الميلاد يجب أن يكون قبل اليوم.',
             'birth_date.after'     => 'تاريخ الميلاد يجب أن يكون بعد 1900.',
-            'birth_place.required' => 'مكان الميلاد مطلوب.',
             'wilaya_code.*'        => 'اختر الولاية.',
             'commune_id.*'         => 'اختر البلدية.',
         ]);
 
         $changes = [];
 
-        if (array_key_exists('birth_date', $data) || array_key_exists('birth_place', $data)) {
+        if (array_key_exists('birth_date', $data)) {
             if ($user->birthLocked()) {
                 throw ValidationException::withMessages([
-                    'birth_date' => ['بيانات الميلاد مقفلة بعد أول حجز. لتصحيحها راجع العون عند الشباك.'],
+                    'birth_date' => ['تاريخ الميلاد مقفل بعد أول حجز. لتصحيحه راجع العون عند الشباك.'],
                 ]);
             }
-            if (! isset($data['birth_date'], $data['birth_place'])) {
-                throw ValidationException::withMessages(['birth_date' => ['أدخل تاريخ الميلاد ومكانه معًا.']]);
-            }
-            $changes['birth_date']  = $data['birth_date'];
-            $changes['birth_place'] = trim($data['birth_place']);
+            $changes['birth_date'] = $data['birth_date'];
         }
 
         if (array_key_exists('wilaya_code', $data) || array_key_exists('commune_id', $data)) {

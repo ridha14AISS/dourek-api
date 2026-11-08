@@ -43,7 +43,7 @@ class User extends Authenticatable
     /** هل اكتملت بيانات الميلاد على الحساب؟ */
     public function hasBirthData(): bool
     {
-        return $this->birth_date !== null && filled($this->birth_place);
+        return $this->birth_date !== null;
     }
 
     /** بعد أول حجز تُقفل بيانات الميلاد ولا يغيّرها إلا العون */
