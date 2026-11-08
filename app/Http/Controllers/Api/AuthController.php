@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\UserRole;
+use App\Http\Controllers\Api\Citizen\ProfileController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
@@ -17,7 +18,10 @@ class AuthController extends Controller
 {
     public function register(RegisterRequest $request): JsonResponse
     {
-        $user = new User($request->validated());
+        $user = new User(
+            $request->safe()->except(['wilaya_code', 'commune_id'])
+            + ProfileController::residenceAttributes($request->validated())
+        );
         $user->role = UserRole::Citizen;
         $user->save();
 

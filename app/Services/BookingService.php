@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\Algeria;
 use App\Enums\AppointmentStatus;
 use App\Enums\DocumentType;
 use App\Enums\DossierStatus;
@@ -40,6 +41,9 @@ class BookingService
                 if (! $citizen->hasBirthData()) {
                     $this->fail('profile', 'أكمل تاريخ ومكان ميلادك في حسابك قبل الحجز.');
                 }
+                if (! $citizen->hasResidence()) {
+                    $this->fail('profile', 'اختر ولايتك وبلديتك في حسابك قبل الحجز.');
+                }
 
                 // سياسة الغياب المتكرر: منع الحجز مؤقتًا إذا بلغ الحد الأقصى للغياب غير المعذور
                 if ($blockedUntil = $citizen->bookingBlockedUntil()) {
@@ -74,7 +78,7 @@ class BookingService
                     'is_student_priority' => $isStudent,
                     'birth_date'          => $citizen->birth_date,
                     'birth_place'         => $citizen->birth_place,
-                    'address'             => $data['address'],
+                    'address'             => Algeria::addressFor((int) $citizen->commune_id) ?? "{$citizen->commune_name}، ولاية {$citizen->wilaya_name}",
                     'status'              => DossierStatus::Waiting,
                 ]);
 

@@ -22,7 +22,6 @@ class StoreDossierRequest extends FormRequest
             'document_type' => ['required', Rule::enum(DocumentType::class)],
             'reason'        => ['required', Rule::enum(RequestReason::class)],
             'is_student'    => ['nullable', 'boolean'],
-            'address'       => ['required', 'string', 'max:255'],
             'time_slot_id'  => ['required', 'integer', 'exists:time_slots,id'],
             'documents'     => ['required', 'array'],
             'documents.*'   => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:4096'],

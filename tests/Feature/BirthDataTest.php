@@ -24,7 +24,7 @@ class BirthDataTest extends TestCase
 
     private function user(UserRole $role, array $attrs): User
     {
-        $user = new User(array_merge(['first_name' => 'اختبار', 'last_name' => 'بلدية', 'password' => 'Password@123', 'is_active' => true], $attrs));
+        $user = new User(array_merge(['first_name' => 'اختبار', 'last_name' => 'بلدية', 'wilaya_code' => '14', 'commune_id' => 483, 'wilaya_name' => 'تيارت', 'commune_name' => 'تيارت', 'password' => 'Password@123', 'is_active' => true], $attrs));
         $user->role = $role;
         $user->save();
 
@@ -43,7 +43,6 @@ class BirthDataTest extends TestCase
         return [
             'document_type' => 'identity_card',
             'reason'        => 'first_time',
-            'address'       => 'حي النصر تيارت',
             'time_slot_id'  => $slot->id,
             'documents'     => [
                 'birth_certificate'     => UploadedFile::fake()->create('b.pdf', 50, 'application/pdf'),
@@ -66,7 +65,7 @@ class BirthDataTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['birth_date', 'birth_place']);
 
-        $this->postJson('/api/register', $base + ['birth_date' => '1990-03-25', 'birth_place' => 'تيارت'])
+        $this->postJson('/api/register', $base + ['birth_date' => '1990-03-25', 'birth_place' => 'تيارت', 'wilaya_code' => '14', 'commune_id' => 483])
             ->assertCreated()
             ->assertJsonPath('user.birth_date', '1990-03-25')
             ->assertJsonPath('user.birth_place', 'تيارت')
@@ -92,7 +91,7 @@ class BirthDataTest extends TestCase
 
         $this->assertNotNull($citizen->fresh()->birth_locked_at);
         Sanctum::actingAs($citizen->fresh()); // الطلب التالي يحمّل المستخدم من جديد كما في الإنتاج
-        $this->getJson('/api/me')->assertJsonPath('data.birth_locked', true)->assertJsonPath('data.last_address', 'حي النصر تيارت');
+        $this->getJson('/api/me')->assertJsonPath('data.birth_locked', true)->assertJsonPath('data.commune_name', 'تيارت');
 
         // بعد القفل: المواطن لا يستطيع التعديل
         $this->patchJson('/api/citizen/profile', ['birth_date' => '1991-01-01', 'birth_place' => 'الجزائر'])

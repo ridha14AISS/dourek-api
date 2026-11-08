@@ -18,6 +18,7 @@ class User extends Authenticatable
 
     protected $fillable = [
         'nin', 'first_name', 'last_name', 'birth_date', 'birth_place', 'birth_locked_at',
+        'wilaya_code', 'commune_id', 'wilaya_name', 'commune_name',
         'email', 'phone', 'password', 'is_active',
     ];
 
@@ -51,10 +52,10 @@ class User extends Authenticatable
         return $this->birth_locked_at !== null;
     }
 
-    /** آخر عنوان صرّح به المواطن (لتعبئة الحجز التالي تلقائيًا) */
-    public function lastAddress(): ?string
+    /** هل اختار المواطن ولايته وبلديته؟ (تحلّ محل كتابة العنوان في كل حجز) */
+    public function hasResidence(): bool
     {
-        return $this->dossiers()->latest('id')->value('address');
+        return $this->commune_id !== null && filled($this->commune_name) && filled($this->wilaya_name);
     }
 
     public function appointments(): HasManyThrough

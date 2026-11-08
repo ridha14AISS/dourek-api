@@ -25,3 +25,7 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# ملفات بيئة إضافية (محلية/اختبار) لا تُدفع أبدًا
+.env.*
+!.env.example

@@ -19,7 +19,10 @@ class UserResource extends JsonResource
             'birth_date'            => $this->birth_date?->toDateString(),
             'birth_place'           => $this->birth_place,
             'birth_locked'          => $this->birthLocked(),
-            'last_address'          => $this->when($this->role === \App\Enums\UserRole::Citizen, fn () => $this->lastAddress()),
+            'wilaya_code'           => $this->wilaya_code,
+            'commune_id'            => $this->commune_id,
+            'wilaya_name'           => $this->wilaya_name,
+            'commune_name'          => $this->commune_name,
             'role'                  => $this->role->value,
             'booking_blocked_until' => $this->bookingBlockedUntil()?->toIso8601String(),
         ];

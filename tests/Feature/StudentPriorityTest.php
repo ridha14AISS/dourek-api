@@ -40,6 +40,7 @@ class StudentPriorityTest extends TestCase
             'last_name'  => 'لقب',
             'birth_date' => '1999-05-15',
             'birth_place' => 'تيارت',
+            'wilaya_code' => '14', 'commune_id' => 483, 'wilaya_name' => 'تيارت', 'commune_name' => 'تيارت',
             'email'      => $email,
             'password'   => 'Password@123',
             'is_active'  => $active,

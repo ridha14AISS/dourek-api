@@ -28,7 +28,7 @@ class DocumentCorrectionTest extends TestCase
 
     private function user(UserRole $role, array $attrs): User
     {
-        $user = new User(array_merge(['first_name' => 'اختبار', 'last_name' => 'بلدية', 'birth_date' => '1999-05-15', 'birth_place' => 'تيارت', 'password' => 'Password@123', 'is_active' => true], $attrs));
+        $user = new User(array_merge(['first_name' => 'اختبار', 'last_name' => 'بلدية', 'birth_date' => '1999-05-15', 'birth_place' => 'تيارت', 'wilaya_code' => '14', 'commune_id' => 483, 'wilaya_name' => 'تيارت', 'commune_name' => 'تيارت', 'password' => 'Password@123', 'is_active' => true], $attrs));
         $user->role = $role;
         $user->save();
 
