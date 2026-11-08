@@ -21,10 +21,12 @@ class AppointmentReceiptService
         $html = view('pdf.receipt', [
             'citizenName'   => trim($citizen->first_name . ' ' . $citizen->last_name),
             'nin'           => $citizen->nin,
+            'ninGrouped'    => trim(chunk_split((string) $citizen->nin, 3, ' ')),
             'receiptNumber' => $dossier->receipt_number,
             'documentType'  => $dossier->document_type->label(),
             'reason'        => $dossier->reason->label(),
             'date'          => $slot->slot_date->toDateString(),
+            'dayName'       => $slot->slot_date->locale('ar')->dayName,
             'time'          => substr($slot->start_time, 0, 5),
             'endTime'       => substr($slot->end_time, 0, 5),
             'qrToken'       => $appointment->qr_token,
@@ -34,10 +36,23 @@ class AppointmentReceiptService
         $tempDir = storage_path('app/mpdf');
         File::ensureDirectoryExists($tempDir);
 
+        $defaults = (new \Mpdf\Config\ConfigVariables())->getDefaults();
+        $fonts    = (new \Mpdf\Config\FontVariables())->getDefaults();
+
         $mpdf = new Mpdf([
             'mode'           => 'utf-8',
             'format'         => 'A5',
-            'default_font'   => 'dejavusans',
+            // خط «القاهرة» نفسه المستعمل في الواجهة: أوضح للعربية من DejaVu
+            'fontDir'        => array_merge($defaults['fontDir'], [resource_path('fonts')]),
+            'fontdata'       => $fonts['fontdata'] + [
+                'cairo' => [
+                    'R'          => 'Cairo-Regular.ttf',
+                    'B'          => 'Cairo-Bold.ttf',
+                    'useOTL'     => 0xFF,
+                    'useKashida' => 75,
+                ],
+            ],
+            'default_font'   => 'cairo',
             'directionality' => 'rtl',
             'margin_top'     => 8,
             'margin_bottom'  => 8,
