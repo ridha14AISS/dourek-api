@@ -75,6 +75,15 @@ class ReviewController extends Controller
                 return;
             }
 
+            // أُبلغ المواطن بالنقص ولم يرفع تصحيحًا بعد: لا يُعتمد الملف قبل ذلك
+            if ($decision === ReviewStatus::Approved
+                && $locked->review_status === ReviewStatus::NeedsCorrection
+                && ! $locked->documents()->whereNotNull('corrected_at')->exists()) {
+                throw ValidationException::withMessages([
+                    'decision' => ['المواطن لم يصحّح ملفه بعد. يمكن اعتماد الملف بعد رفعه التصحيح.'],
+                ]);
+            }
+
             $note = $decision === ReviewStatus::NeedsCorrection ? trim($data['note']) : null;
 
             // راجع العون الملف: تُصفَّر علامات «صُحّحت» ليبدأ كل تصحيح لاحق من جديد

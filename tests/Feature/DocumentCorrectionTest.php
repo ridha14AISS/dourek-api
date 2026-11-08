@@ -77,10 +77,13 @@ class DocumentCorrectionTest extends TestCase
             'note'     => 'شهادة الإقامة غير واضحة',
         ])->assertOk();
 
-        // لا شيء مُصحَّح بعد
+        // لا شيء مُصحَّح بعد، ولا يُعتمد الملف قبل أن يصحّحه المواطن
         $this->getJson("/api/agent/dossiers/{$dossier->id}")
             ->assertOk()
             ->assertJsonPath('data.correction', null);
+        $this->postJson("/api/agent/dossiers/{$dossier->id}/review", ['decision' => 'approved'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('decision');
 
         // المواطن يستبدل شهادة الإقامة فقط
         Sanctum::actingAs($citizen);
