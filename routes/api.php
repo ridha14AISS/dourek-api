@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\Citizen\DossierDocumentController as CitizenDossier
 use App\Http\Controllers\Api\Citizen\NotificationController as CitizenNotificationController;
 use App\Http\Controllers\Api\Citizen\SlotController;
 use App\Http\Controllers\Api\Citizen\WaitlistController as CitizenWaitlistController;
+use App\Http\Controllers\Api\PublicStatsController;
 use App\Http\Controllers\Api\RequirementController;
 use App\Http\Controllers\Api\TrackController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +27,7 @@ Route::post('/register', [AuthController::class, 'register'])->middleware('throt
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/track', TrackController::class)->middleware('throttle:track');
 Route::get('/requirements', RequirementController::class);
+Route::get('/public/stats', PublicStatsController::class);
 
 // إلغاء موعد عبر الرابط الموقّع في إشعار التذكير:
 // GET يعرض صفحة تأكيد آمنة ضد روبوتات معاينة الروابط، و POST فقط ينفّذ الإلغاء الفعلي

@@ -57,6 +57,20 @@ class DossierResource extends JsonResource
                     ])->values(),
                 ];
             }),
+            // الخط الزمني لحالات الملف (للمواطن): متى دخل كل حالة
+            'timeline'            => $this->whenLoaded('logs', function () {
+                $steps = ['waiting' => $this->created_at];
+                foreach ($this->logs->sortBy('created_at') as $log) {
+                    if ($log->from_status !== $log->to_status && ! isset($steps[$log->to_status])) {
+                        $steps[$log->to_status] = $log->created_at;
+                    }
+                }
+
+                return collect($steps)->map(fn ($at, $status) => [
+                    'status' => $status,
+                    'at'     => $at?->toIso8601String(),
+                ])->values();
+            }),
             'appointment'         => AppointmentResource::make($this->whenLoaded('appointment')),
         ];
     }

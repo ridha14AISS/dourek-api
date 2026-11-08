@@ -19,7 +19,7 @@ class DossierController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $dossiers = $request->user()->dossiers()
-            ->with('appointment.timeSlot')
+            ->with(['appointment.timeSlot', 'logs'])
             ->latest()
             ->get();
 
