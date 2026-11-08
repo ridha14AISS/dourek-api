@@ -31,8 +31,7 @@ class DossierController extends Controller
         $appointment = $booking->book(
             $request->user(),
             $request->safe()->only([
-                'document_type', 'reason', 'is_student', 'birth_date',
-                'birth_place', 'address', 'time_slot_id',
+                'document_type', 'reason', 'is_student', 'address', 'time_slot_id',
             ]),
             $request->file('documents')
         );

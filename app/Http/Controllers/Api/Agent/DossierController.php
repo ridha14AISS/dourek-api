@@ -30,6 +30,42 @@ class DossierController extends Controller
     }
 
     /** EF11: تغيير الحالة، والسبب إجباري عند الرفض */
+    /** تصحيح بيانات ميلاد المواطن (مقفلة أمامه بعد أول حجز): تُحدَّث على حسابه وعلى هذا الملف */
+    public function updateCitizenBirth(Request $request, Dossier $dossier): DossierResource
+    {
+        $data = $request->validate([
+            'birth_date'  => ['required', 'date', 'before:today', 'after:1900-01-01'],
+            'birth_place' => ['required', 'string', 'max:100'],
+        ], [
+            'birth_date.required'  => 'تاريخ الميلاد مطلوب.',
+            'birth_date.before'    => 'تاريخ الميلاد يجب أن يكون قبل اليوم.',
+            'birth_date.after'     => 'تاريخ الميلاد يجب أن يكون بعد 1900.',
+            'birth_place.required' => 'مكان الميلاد مطلوب.',
+        ]);
+
+        $place = trim($data['birth_place']);
+        $old   = $dossier->birth_date->toDateString() . ' / ' . $dossier->birth_place;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($dossier, $data, $place, $request, $old) {
+            $dossier->citizen->forceFill([
+                'birth_date'      => $data['birth_date'],
+                'birth_place'     => $place,
+                'birth_locked_at' => $dossier->citizen->birth_locked_at ?? now(),
+            ])->save();
+
+            $dossier->update(['birth_date' => $data['birth_date'], 'birth_place' => $place]);
+
+            $dossier->logs()->create([
+                'from_status' => $dossier->status->value,
+                'to_status'   => $dossier->status->value,
+                'changed_by'  => $request->user()->id,
+                'note'        => "تصحيح بيانات الميلاد من طرف العون: {$old} ← {$data['birth_date']} / {$place}",
+            ]);
+        });
+
+        return DossierResource::make($dossier->fresh()->load(['citizen', 'documents', 'appointment.timeSlot']));
+    }
+
     public function updateStatus(Request $request, Dossier $dossier): DossierResource
     {
         $data = $request->validate([

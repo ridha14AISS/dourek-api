@@ -17,6 +17,8 @@ class RegisterRequest extends FormRequest
             'nin'        => ['required', 'digits:18', 'unique:users,nin'],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name'  => ['required', 'string', 'max:100'],
+            'birth_date'  => ['required', 'date', 'before:today', 'after:1900-01-01'],
+            'birth_place' => ['required', 'string', 'max:100'],
             'phone'      => ['nullable', 'regex:/^0[5-7][0-9]{8}$/'],
             'password'   => ['required', 'string', 'min:8', 'confirmed'],
         ];
@@ -28,6 +30,10 @@ class RegisterRequest extends FormRequest
             'nin.digits'  => 'رقم التعريف الوطني يجب أن يتكون من 18 رقمًا.',
             'nin.unique'  => 'هذا الرقم مسجّل مسبقًا.',
             'phone.regex' => 'رقم الهاتف غير صالح.',
+            'birth_date.required'  => 'تاريخ الميلاد مطلوب.',
+            'birth_date.before'    => 'تاريخ الميلاد يجب أن يكون قبل اليوم.',
+            'birth_date.after'     => 'تاريخ الميلاد يجب أن يكون بعد 1900.',
+            'birth_place.required' => 'مكان الميلاد مطلوب.',
         ];
     }
 }

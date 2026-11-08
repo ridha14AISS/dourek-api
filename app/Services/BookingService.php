@@ -34,7 +34,12 @@ class BookingService
         try {
             return DB::transaction(function () use ($citizen, $data, $files, &$storedPaths) {
                 // قفل المواطن (أول عملية في المعاملة): يمنع طلبين متزامنين من تجاوز RG02
-                User::whereKey($citizen->id)->lockForUpdate()->first();
+                $citizen = User::whereKey($citizen->id)->lockForUpdate()->first();
+
+                // بيانات الميلاد تأتي من الحساب (تُدخل مرة واحدة)
+                if (! $citizen->hasBirthData()) {
+                    $this->fail('profile', 'أكمل تاريخ ومكان ميلادك في حسابك قبل الحجز.');
+                }
 
                 // سياسة الغياب المتكرر: منع الحجز مؤقتًا إذا بلغ الحد الأقصى للغياب غير المعذور
                 if ($blockedUntil = $citizen->bookingBlockedUntil()) {
@@ -67,8 +72,8 @@ class BookingService
                     'document_type'       => $type,
                     'reason'              => $reason,
                     'is_student_priority' => $isStudent,
-                    'birth_date'          => $data['birth_date'],
-                    'birth_place'         => $data['birth_place'],
+                    'birth_date'          => $citizen->birth_date,
+                    'birth_place'         => $citizen->birth_place,
                     'address'             => $data['address'],
                     'status'              => DossierStatus::Waiting,
                 ]);
@@ -76,6 +81,11 @@ class BookingService
                 $dossier->update([
                     'receipt_number' => sprintf('DRK-%s-%06d', now()->format('Y'), $dossier->id),
                 ]);
+
+                // أول حجز يقفل بيانات الميلاد؛ بعدها يصحّحها العون فقط
+                if (! $citizen->birthLocked()) {
+                    $citizen->forceFill(['birth_locked_at' => now()])->save();
+                }
 
                 foreach (DocumentRequirements::for($type, $reason, $isStudent) as $kind) {
                     $file = $files[$kind->value] ?? null;

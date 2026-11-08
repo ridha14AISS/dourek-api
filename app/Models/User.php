@@ -17,7 +17,8 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
-        'nin', 'first_name', 'last_name', 'email', 'phone', 'password', 'is_active',
+        'nin', 'first_name', 'last_name', 'birth_date', 'birth_place', 'birth_locked_at',
+        'email', 'phone', 'password', 'is_active',
     ];
 
     protected $hidden = ['password', 'remember_token'];
@@ -25,15 +26,35 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'password'  => 'hashed',
-            'role'      => UserRole::class,
-            'is_active' => 'boolean',
+            'password'        => 'hashed',
+            'role'            => UserRole::class,
+            'is_active'       => 'boolean',
+            'birth_date'      => 'date',
+            'birth_locked_at' => 'datetime',
         ];
     }
 
     public function dossiers(): HasMany
     {
         return $this->hasMany(Dossier::class, 'citizen_id');
+    }
+
+    /** هل اكتملت بيانات الميلاد على الحساب؟ */
+    public function hasBirthData(): bool
+    {
+        return $this->birth_date !== null && filled($this->birth_place);
+    }
+
+    /** بعد أول حجز تُقفل بيانات الميلاد ولا يغيّرها إلا العون */
+    public function birthLocked(): bool
+    {
+        return $this->birth_locked_at !== null;
+    }
+
+    /** آخر عنوان صرّح به المواطن (لتعبئة الحجز التالي تلقائيًا) */
+    public function lastAddress(): ?string
+    {
+        return $this->dossiers()->latest('id')->value('address');
     }
 
     public function appointments(): HasManyThrough

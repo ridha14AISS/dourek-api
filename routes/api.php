@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\Citizen\AppointmentController as CitizenAppointment
 use App\Http\Controllers\Api\Citizen\DossierController as CitizenDossierController;
 use App\Http\Controllers\Api\Citizen\DossierDocumentController as CitizenDossierDocumentController;
 use App\Http\Controllers\Api\Citizen\NotificationController as CitizenNotificationController;
+use App\Http\Controllers\Api\Citizen\ProfileController as CitizenProfileController;
 use App\Http\Controllers\Api\Citizen\SlotController;
 use App\Http\Controllers\Api\Citizen\WaitlistController as CitizenWaitlistController;
 use App\Http\Controllers\Api\PublicStatsController;
@@ -45,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // المواطن فقط
     Route::middleware('role:citizen')->prefix('citizen')->group(function () {
         Route::get('/slots', [SlotController::class, 'index']);
+        Route::patch('/profile', [CitizenProfileController::class, 'update']);
         Route::get('/dossiers', [CitizenDossierController::class, 'index']);
         Route::post('/dossiers', [CitizenDossierController::class, 'store']);
         Route::get('/dossiers/{dossier}', [CitizenDossierController::class, 'show']);
@@ -71,6 +73,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/dossiers/{dossier}', [AgentDossierController::class, 'show']);
         Route::get('/documents/{document}', [AgentDossierController::class, 'document']);
         Route::patch('/dossiers/{dossier}/status', [AgentDossierController::class, 'updateStatus']);
+        Route::patch('/dossiers/{dossier}/citizen-birth', [AgentDossierController::class, 'updateCitizenBirth']);
         Route::get('/review-queue', [AgentReviewController::class, 'queue']);
         Route::post('/dossiers/{dossier}/review', [AgentReviewController::class, 'store']);
 

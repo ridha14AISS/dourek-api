@@ -38,6 +38,8 @@ class StudentPriorityTest extends TestCase
             'nin'        => $nin,
             'first_name' => 'اسم',
             'last_name'  => 'لقب',
+            'birth_date' => '1999-05-15',
+            'birth_place' => 'تيارت',
             'email'      => $email,
             'password'   => 'Password@123',
             'is_active'  => $active,

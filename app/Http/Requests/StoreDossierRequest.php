@@ -22,8 +22,6 @@ class StoreDossierRequest extends FormRequest
             'document_type' => ['required', Rule::enum(DocumentType::class)],
             'reason'        => ['required', Rule::enum(RequestReason::class)],
             'is_student'    => ['nullable', 'boolean'],
-            'birth_date'    => ['required', 'date', 'before:today', 'after:1900-01-01'],
-            'birth_place'   => ['required', 'string', 'max:100'],
             'address'       => ['required', 'string', 'max:255'],
             'time_slot_id'  => ['required', 'integer', 'exists:time_slots,id'],
             'documents'     => ['required', 'array'],
