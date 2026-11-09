@@ -147,6 +147,11 @@ class DossierDocumentController extends Controller
                 $recipients = User::query()->where('role', 'agent')->where('is_active', true)->get();
             }
 
+            // المدير النشط يتلقى الإشعار أيضًا ليتابع نفس ما يتابعه الأعوان
+            $recipients = $recipients
+                ->merge(User::query()->where('role', 'admin')->where('is_active', true)->get())
+                ->unique('id');
+
             foreach ($recipients as $agent) {
                 $agent->notify(new DossierCorrected($dossier, $labels));
             }
