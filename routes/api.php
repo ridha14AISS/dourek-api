@@ -99,6 +99,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/agents', [AdminAgentController::class, 'index']);
         Route::post('/agents', [AdminAgentController::class, 'store']);
         Route::patch('/agents/{agent}', [AdminAgentController::class, 'update']);
+        Route::post('/agents/{agent}/password', [AdminAgentController::class, 'resetPassword']);
         Route::delete('/agents/{agent}', [AdminAgentController::class, 'destroy']);
 
         Route::get('/stats', AdminStatsController::class);

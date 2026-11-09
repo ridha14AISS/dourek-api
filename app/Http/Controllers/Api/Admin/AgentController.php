@@ -66,6 +66,25 @@ class AgentController extends Controller
     }
 
     /**
+     * إعادة تعيين كلمة مرور عون. كلمات المرور مشفّرة ولا يمكن استرجاعها،
+     * لذا يضع المدير كلمة جديدة ويسلّمها للعون، ويُخرَج العون من جلساته المفتوحة.
+     */
+    public function resetPassword(Request $request, User $agent): JsonResponse
+    {
+        abort_unless($agent->role === UserRole::Agent, 404);
+
+        $data = $request->validate([
+            'password' => ['required', 'string', 'min:8', 'max:255'],
+        ]);
+
+        $agent->password = $data['password'];
+        $agent->save();
+        $agent->tokens()->delete();
+
+        return response()->json(['message' => 'تم تعيين كلمة مرور جديدة للعون.']);
+    }
+
+    /**
      * حذف حساب عون مجمَّد نهائيًا.
      * لا يُحذف عون له أثر عمل (استقبال أو تغيير حالة أو مراجعة)، لأن الحذف يجعل الأعمدة changed_by
      * وchecked_in_by وreviewed_by فارغة فيضيع من تصرّف في كل ملف، وهذا أثر تدقيق يهم الإدارة.
