@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\Citizen\ReceiptController as CitizenReceiptController;
+use App\Http\Controllers\Api\Admin\ActivityController as AdminActivityController;
 use App\Http\Controllers\Api\Admin\AgentController as AdminAgentController;
 use App\Http\Controllers\Api\Admin\CleanupController as AdminCleanupController;
 use App\Http\Controllers\Api\Admin\ClosedDayController as AdminClosedDayController;
@@ -8,6 +9,7 @@ use App\Http\Controllers\Api\Admin\SlotController as AdminSlotController;
 use App\Http\Controllers\Api\Admin\StatsController as AdminStatsController;
 use App\Http\Controllers\Api\Agent\AppointmentController as AgentAppointmentController;
 use App\Http\Controllers\Api\Agent\DossierController as AgentDossierController;
+use App\Http\Controllers\Api\Agent\MyActivityController as AgentMyActivityController;
 use App\Http\Controllers\Api\Agent\ReviewController as AgentReviewController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Citizen\AppointmentController as CitizenAppointmentController;
@@ -77,6 +79,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/review-queue', [AgentReviewController::class, 'queue']);
         Route::post('/dossiers/{dossier}/review', [AgentReviewController::class, 'store']);
 
+        // «نشاطي»: سجل المستخدم الحالي فقط، قراءة فقط
+        Route::get('/activity', AgentMyActivityController::class);
+
         // إشعارات العون (نفس المتحكم المرتبط بالمستخدم الحالي)
         Route::get('/notifications', [CitizenNotificationController::class, 'index']);
         Route::post('/notifications/read-all', [CitizenNotificationController::class, 'readAll']);
@@ -103,6 +108,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/agents/{agent}', [AdminAgentController::class, 'destroy']);
 
         Route::get('/stats', AdminStatsController::class);
+
+        // سجل نشاط الأعوان: قراءة وتصدير فقط. لا مسار للتعديل أو الحذف عمدًا (Append-only)
+        Route::get('/activity/summary', [AdminActivityController::class, 'summary']);
+        Route::get('/activity/logs', [AdminActivityController::class, 'logs']);
+        Route::get('/activity/export', [AdminActivityController::class, 'export']);
 
         Route::get('/cleanup', [AdminCleanupController::class, 'preview']);
         Route::post('/cleanup', [AdminCleanupController::class, 'purge']);

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\ActivityAction;
 use App\Enums\AppointmentStatus;
 use App\Enums\DossierStatus;
 use App\Models\Appointment;
@@ -9,6 +10,7 @@ use App\Models\ClosedDay;
 use App\Models\TimeSlot;
 use App\Models\User;
 use App\Notifications\AppointmentCancelledByClosure;
+use App\Services\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -43,6 +45,8 @@ class DayClosureService
                     "يوجد {$booked->count()} موعدًا محجوزًا في هذا اليوم. أعد الطلب مع cancel_appointments=true لإلغائها."
                 );
             }
+
+            app(ActivityLogger::class)->withContext(ActivityAction::DayClosed, ['cancelled_appointments' => $booked->count()]);
 
             $closedDay = ClosedDay::create(['closed_date' => $day, 'reason' => $reason]);
 

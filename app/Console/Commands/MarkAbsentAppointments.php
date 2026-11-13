@@ -26,7 +26,7 @@ class MarkAbsentAppointments extends Command
             ->whereHas('timeSlot', fn ($q) => $q->where('ends_at', '<', $cutoff))
             ->chunkById(100, function ($appointments) use (&$count) {
                 foreach ($appointments as $candidate) {
-                    $missed = DB::transaction(function () use ($candidate) {
+                    $missed = app(\App\Services\ActivityLogger::class)->asSystem(fn () => DB::transaction(function () use ($candidate) {
                         // نقفل الموعد والملف ونعيد قراءتهما: قد يكون العون سجّل الحضور للتو
                         $appointment = Appointment::whereKey($candidate->id)
                             ->lockForUpdate()
@@ -52,7 +52,7 @@ class MarkAbsentAppointments extends Command
                         $appointment->setRelation('dossier', $dossier);
 
                         return $appointment;
-                    });
+                    }));
 
                     if (! $missed) {
                         continue;

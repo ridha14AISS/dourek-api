@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Enums\ActivityAction;
 use App\Enums\AppointmentStatus;
+use App\Events\StaffActionPerformed;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\ClosedDay;
@@ -145,6 +147,16 @@ class SlotController extends Controller
             $created += TimeSlot::insertOrIgnore($chunk);
         }
 
+        StaffActionPerformed::dispatch(ActivityAction::SlotsGenerated, null, [
+            'date_from' => $data['date_from'],
+            'date_to'   => $data['date_to'],
+            'hours'     => $data['start_time'].' - '.$data['end_time'],
+            'capacity'  => $capacity,
+            'priority_capacity' => $priority,
+            'created'   => $created,
+            'updated'   => $updated,
+        ]);
+
         return response()->json([
             'created' => $created,
             'skipped' => count($rows) - $created, // فترات موجودة مسبقًا بنفس التاريخ والساعة
@@ -183,9 +195,18 @@ class SlotController extends Controller
                 ? (int) $data['priority_capacity']
                 : min((int) $locked->priority_capacity, $newCap);
 
+            $before = ['capacity' => (int) $locked->capacity, 'priority_capacity' => (int) $locked->priority_capacity];
+
             $locked->update([
                 'capacity'          => $newCap,
                 'priority_capacity' => min($newPrio, $newCap),
+            ]);
+
+            StaffActionPerformed::dispatch(ActivityAction::SlotUpdated, $locked, [
+                'old_capacity' => $before['capacity'],
+                'new_capacity' => (int) $locked->capacity,
+                'old_priority_capacity' => $before['priority_capacity'],
+                'new_priority_capacity' => (int) $locked->priority_capacity,
             ]);
 
             return $locked;
@@ -208,6 +229,8 @@ class SlotController extends Controller
         }
 
         $slot->delete();
+
+        StaffActionPerformed::dispatch(ActivityAction::SlotDeleted, $slot);
 
         return response()->json(['message' => 'تم حذف الفترة.']);
     }

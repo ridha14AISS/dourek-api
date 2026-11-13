@@ -65,6 +65,13 @@ class CleanupController extends Controller
 
         $notificationsDeleted = $this->notificationsQuery($cutoff)->delete();
 
+        \App\Events\StaffActionPerformed::dispatch(\App\Enums\ActivityAction::DocumentsPurged, null, [
+            'older_than_days' => $days,
+            'dossiers'        => $dossiersTouched,
+            'documents'       => $documentsDeleted,
+            'notifications'   => $notificationsDeleted,
+        ]);
+
         return response()->json([
             'message' => 'اكتمل التنظيف.',
             'data'    => [

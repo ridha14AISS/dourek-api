@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Agent;
 
+use App\Enums\ActivityAction;
 use App\Enums\AppointmentStatus;
 use App\Enums\DossierStatus;
 use App\Http\Controllers\Controller;
@@ -10,6 +11,7 @@ use App\Http\Resources\DossierResource;
 use App\Models\Appointment;
 use App\Models\Dossier;
 use App\Models\DossierStatusLog;
+use App\Services\ActivityLogger;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -38,10 +40,15 @@ class AppointmentController extends Controller
     }
 
     /** EF09: مسح رمز QR وتسجيل الحضور */
-    public function checkIn(Request $request): AppointmentResource
+    public function checkIn(Request $request, ActivityLogger $activity): AppointmentResource
     {
-        $data = $request->validate(['qr_token' => ['required', 'uuid']]);
+        $data = $request->validate([
+            'qr_token' => ['required', 'uuid'],
+            'method'   => ['nullable', 'in:scan,manual'], // مسح الرمز أو تسجيل يدوي من نافذة الملف
+        ]);
         $agent = $request->user();
+
+        $activity->withContext(ActivityAction::CheckedIn, ['method' => $data['method'] ?? 'scan']);
 
         $appointment = DB::transaction(function () use ($data, $agent) {
             $appointment = Appointment::where('qr_token', $data['qr_token'])
@@ -80,12 +87,14 @@ class AppointmentController extends Controller
      * - mode = excuse   : عذر مقبول (يبقى الغياب لكن لا يُحتسب في العقوبة)
      * - mode = attended : خطأ في الوسم (المواطن حضر فعلًا، فيُصحَّح الموعد والملف)
      */
-    public function revertAbsence(Request $request, Appointment $appointment): DossierResource
+    public function revertAbsence(Request $request, Appointment $appointment, ActivityLogger $activity): DossierResource
     {
         $data = $request->validate([
             'mode'   => ['required', 'in:excuse,attended'],
             'reason' => ['required', 'string', 'max:255'],
         ]);
+
+        $activity->withContext(ActivityAction::AbsenceReverted, ['note' => $data['reason']]);
 
         $dossier = DB::transaction(function () use ($appointment, $data, $request) {
             $appt = Appointment::whereKey($appointment->id)

@@ -2,6 +2,15 @@
 
 namespace App\Providers;
 
+use App\Models\Appointment;
+use App\Models\ClosedDay;
+use App\Models\Dossier;
+use App\Models\User;
+use App\Observers\AgentAccountObserver;
+use App\Observers\AppointmentActivityObserver;
+use App\Observers\ClosedDayActivityObserver;
+use App\Observers\DossierActivityObserver;
+use App\Services\ActivityLogger;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -14,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // نسخة واحدة في الطلب: تحمل سياق العملية ووضع «النظام الآلي»
+        $this->app->singleton(ActivityLogger::class);
     }
 
     /**
@@ -22,6 +32,12 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // سجل النشاط: كل التسجيل يمر من هذه الـ observers (ومن الحدث StaffActionPerformed)
+        Dossier::observe(DossierActivityObserver::class);
+        Appointment::observe(AppointmentActivityObserver::class);
+        User::observe(AgentAccountObserver::class);
+        ClosedDay::observe(ClosedDayActivityObserver::class);
+
         // الدخول: عدّاد لكل حساب مع IP، وسقف أوسع للـ IP كله
         RateLimiter::for('login', function (Request $request) {
             $account = strtolower(trim((string) $request->input('login')));

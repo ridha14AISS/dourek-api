@@ -36,7 +36,7 @@ class SendReminders extends Command
                 foreach ($chunk as $appt) {
                     try {
                         $appt->dossier?->user?->notify(new AppointmentReminder($appt, $window));
-                        $appt->update([$col => now()]);
+                        app(\App\Services\ActivityLogger::class)->asSystem(fn () => $appt->update([$col => now()]));
                         $count++;
                     } catch (Throwable $e) {
                         report($e);
