@@ -6,12 +6,13 @@ use App\Enums\ActivityAction;
 use App\Events\StaffActionPerformed;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Services\ActivityExport;
 use App\Services\ActivityReport;
 use App\Support\ActivityPeriod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Illuminate\Http\Response;
 
 /**
  * سجل نشاط الأعوان (للمدير فقط، قراءة فقط).
@@ -62,11 +63,11 @@ class ActivityController extends Controller
     }
 
     /**
-     * تصدير العرض الحالي إلى CSV (يفتحه Excel مباشرة بالعربية بفضل BOM).
+     * تصدير العرض الحالي إلى ملف Excel (.xlsx) منسّق، يفتح بالعربية من اليمين لليسار.
      * scope=summary يصدّر جدول الملخص، و scope=logs يصدّر السجل المفصّل بالمرشحات نفسها.
      * التصدير نفسه يُكتب في السجل.
      */
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, ActivityExport $export): Response
     {
         $request->validate(['scope' => ['nullable', 'in:summary,logs']]);
 
@@ -75,12 +76,9 @@ class ActivityController extends Controller
         $scope   = $request->query('scope', 'summary');
 
         // نبني الملف أولًا ثم نسجّل التصدير، فلا يظهر سطر التصدير داخل الملف نفسه
-        $file = fopen('php://temp', 'w+');
-        fwrite($file, "\xEF\xBB\xBF");
-
-        $rows = $scope === 'logs'
-            ? $this->writeLogs($file, $period, $filters)
-            : $this->writeSummary($file, $period);
+        [$bytes, $rows] = $scope === 'logs'
+            ? $export->logs($period, $filters, $request->user())
+            : $export->summary($period, $request->user());
 
         StaffActionPerformed::dispatch(ActivityAction::LogExported, null, array_filter([
             'scope'      => $scope,
@@ -92,69 +90,14 @@ class ActivityController extends Controller
             'filter_action' => $filters['action'] ?? null,
         ], fn ($v) => $v !== null));
 
-        rewind($file);
+        $name = sprintf('dourek-activity-%s-%s_%s.xlsx', $scope, $period->start->toDateString(), $period->lastDay()->toDateString());
 
-        $name = sprintf('dourek-activity-%s-%s_%s.csv', $scope, $period->start->toDateString(), $period->lastDay()->toDateString());
-
-        return response()->streamDownload(function () use ($file) {
-            fpassthru($file);
-            fclose($file);
-        }, $name, ['Content-Type' => 'text/csv; charset=UTF-8']);
-    }
-
-    /** @param resource $file */
-    private function writeSummary($file, ActivityPeriod $period): int
-    {
-        fputcsv($file, ['العون', 'الصفة', 'ملفات راجعها', 'قبلها', 'طلب تصحيحها', 'رفضها نهائيًا', 'جاهزة للاستلام', 'استقبلهم', 'نسبة طلبات التصحيح', 'نسبة الرفض']);
-
-        $rows = $this->report->summary($period);
-
-        foreach ($rows as $row) {
-            fputcsv($file, array_map([$this, 'safeCell'], [
-                $row['name'],
-                $row['role'] === 'admin' ? 'مدير' : 'عون',
-                $row['reviewed'],
-                $row['approved'],
-                $row['corrections'],
-                $row['rejected'],
-                $row['ready'],
-                $row['checked_in'],
-                $this->percent($row['correction_rate']),
-                $this->percent($row['rejection_rate']),
-            ]));
-        }
-
-        return count($rows);
-    }
-
-    /** @param resource $file */
-    private function writeLogs($file, ActivityPeriod $period, array $filters): int
-    {
-        fputcsv($file, ['التاريخ', 'الساعة', 'الفاعل', 'الصفة', 'العملية', 'المرجع', 'آخر 4 من رقم التعريف', 'الحالة السابقة', 'الحالة الجديدة', 'الملاحظة أو السبب']);
-
-        $count = 0;
-
-        // بالتدفق: لا يُحمَّل السجل كله في الذاكرة
-        $this->report->logs($period, $filters)->lazy(500)->each(function (ActivityLog $log) use ($file, &$count) {
-            $row = $this->report->present($log);
-
-            fputcsv($file, array_map([$this, 'safeCell'], [
-                $log->created_at->format('Y-m-d'),
-                $log->created_at->format('H:i'),
-                $row['actor']['name'],
-                match ($row['actor']['role']) { 'admin' => 'مدير', 'system' => 'النظام', default => 'عون' },
-                $row['action']['label'],
-                $row['subject']['reference'],
-                $row['subject']['nin_last4'] ? '••••'.$row['subject']['nin_last4'] : '',
-                $row['old_status'],
-                $row['new_status'],
-                $row['note'],
-            ]));
-
-            $count++;
-        });
-
-        return $count;
+        return response($bytes, 200, [
+            'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$name.'"',
+            'Content-Length'      => (string) strlen($bytes),
+            'Cache-Control'       => 'no-store',
+        ]);
     }
 
     private function filters(Request $request): array
@@ -170,20 +113,5 @@ class ActivityController extends Controller
         }
 
         return $filters;
-    }
-
-    private function percent(?float $rate): string
-    {
-        return $rate === null ? '—' : rtrim(rtrim(number_format($rate * 100, 1), '0'), '.').'%';
-    }
-
-    /** حماية من حقن الصيغ في Excel: الخلية التي تبدأ بـ = + - @ تُسبق بفاصلة عليا */
-    private function safeCell(mixed $value): mixed
-    {
-        if (is_string($value) && $value !== '' && in_array($value[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
-            return "'".$value;
-        }
-
-        return $value;
     }
 }

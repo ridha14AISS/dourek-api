@@ -296,7 +296,70 @@ class ActivityReportTest extends TestCase
         $this->assertCount(0, collect($this->getJson('/api/admin/activity/summary?period=week')->json('alerts'))->where('type', 'rejection_rate'));
     }
 
-    public function test_export_matches_the_view_and_is_itself_logged(): void
+    /**
+     * يقرأ ملف xlsx الذي نولّده (أرشيف zip بالتخزين دون ضغط) ويعيد أسطر الورقة الأولى:
+     * [رقم الصف => [رقم العمود => ['v' => القيمة، 't' => str|num]]].
+     */
+    private function readXlsx(string $bytes): array
+    {
+        $this->assertStringStartsWith('PK', $bytes);
+
+        $files = [];
+        $pos = 0;
+
+        while (substr($bytes, $pos, 4) === "PK\x03\x04") {
+            $h = unpack('Vsig/vver/vflags/vmethod/vtime/vdate/Vcrc/Vcsize/Vsize/vnlen/velen', substr($bytes, $pos, 30));
+            $name = substr($bytes, $pos + 30, $h['nlen']);
+            $data = substr($bytes, $pos + 30 + $h['nlen'] + $h['elen'], $h['csize']);
+
+            $this->assertSame(0, $h['method'], 'التخزين بلا ضغط');
+            $this->assertSame(crc32($data) & 0xFFFFFFFF, $h['crc'], "CRC للملف {$name}");
+
+            $files[$name] = $data;
+            $pos += 30 + $h['nlen'] + $h['elen'] + $h['csize'];
+        }
+
+        foreach (['[Content_Types].xml', '_rels/.rels', 'xl/workbook.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml'] as $required) {
+            $this->assertArrayHasKey($required, $files);
+        }
+
+        $sheet = simplexml_load_string($files['xl/worksheets/sheet1.xml']);
+        $this->assertNotFalse($sheet, 'ورقة XML سليمة');
+        $this->assertSame('1', (string) $sheet->sheetViews->sheetView['rightToLeft'], 'الورقة من اليمين لليسار');
+
+        $rows = [];
+
+        foreach ($sheet->sheetData->row as $row) {
+            foreach ($row->c as $c) {
+                preg_match('/^([A-Z]+)(\d+)$/', (string) $c['r'], $m);
+                $col = 0;
+                foreach (str_split($m[1]) as $ch) {
+                    $col = $col * 26 + (ord($ch) - 64);
+                }
+
+                if (isset($c->is)) {
+                    $rows[(int) $m[2]][$col] = ['v' => (string) $c->is->t, 't' => 'str'];
+                } elseif (isset($c->v)) {
+                    $rows[(int) $m[2]][$col] = ['v' => (float) $c->v, 't' => 'num'];
+                }
+            }
+        }
+
+        return ['rows' => $rows, 'sheet' => $sheet, 'xml' => $files['xl/worksheets/sheet1.xml']];
+    }
+
+    private function rowWhere(array $rows, int $col, string $value): ?array
+    {
+        foreach ($rows as $cells) {
+            if (($cells[$col]['v'] ?? null) === $value) {
+                return $cells;
+            }
+        }
+
+        return null;
+    }
+
+    public function test_export_is_a_real_excel_file_matching_the_view_and_is_itself_logged(): void
     {
         foreach (range(1, 3) as $i) {
             $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-11 09:00:00', ['meta' => ['receipt_number' => "DRK-2026-00000{$i}", 'nin_last4' => '4321']]);
@@ -307,36 +370,77 @@ class ActivityReportTest extends TestCase
 
         Sanctum::actingAs($this->admin);
 
-        // تصدير الملخص: نفس أرقام الصفحة
+        // ---- الملخص: نفس أرقام الصفحة، بأرقام حقيقية ونسب حقيقية
         $summary  = $this->getJson('/api/admin/activity/summary?period=today')->json('data');
         $response = $this->get('/api/admin/activity/export?period=today&scope=summary')->assertOk();
-        $this->assertStringContainsString('text/csv', $response->headers->get('content-type'));
-        $this->assertStringContainsString('dourek-activity-summary-2026-11-11_2026-11-11.csv', $response->headers->get('content-disposition'));
 
-        $csv = $response->streamedContent();
-        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv); // BOM ليفتحه Excel بالعربية
+        $this->assertSame('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $response->headers->get('content-type'));
+        $this->assertStringContainsString('dourek-activity-summary-2026-11-11_2026-11-11.xlsx', $response->headers->get('content-disposition'));
 
-        $lines = array_map('str_getcsv', array_filter(explode("\n", trim(substr($csv, 3)))));
-        $this->assertCount(count($summary) + 1, $lines);
+        $book = $this->readXlsx($response->getContent());
+        $rows = $book['rows'];
 
-        $karimCsv  = collect($lines)->first(fn ($l) => $l[0] === 'كريم بوزيد');
+        $this->assertSame('سجل نشاط الأعوان: الملخص', $rows[1][1]['v']);
+        $this->assertSame('الفترة: 2026-11-11', $rows[2][1]['v']);
+
+        $headerRow = array_key_first(array_filter($rows, fn ($r) => ($r[1]['v'] ?? null) === 'العون'));
+        $this->assertSame(['العون', 'الصفة', 'ملفات راجعها', 'قبلها', 'طلب تصحيحها', 'رفضها نهائيًا', 'جاهزة للاستلام', 'استقبلهم', 'نسبة طلبات التصحيح', 'نسبة الرفض'], array_column($rows[$headerRow], 'v'));
+
         $karimJson = collect($summary)->firstWhere('actor_id', $this->karim->id);
+        $karim = $this->rowWhere($rows, 1, 'كريم بوزيد');
         $this->assertSame(
-            [(string) $karimJson['reviewed'], (string) $karimJson['approved'], (string) $karimJson['corrections'], (string) $karimJson['rejected'], (string) $karimJson['ready'], (string) $karimJson['checked_in']],
-            array_slice($karimCsv, 2, 6)
+            [$karimJson['reviewed'], $karimJson['approved'], $karimJson['corrections'], $karimJson['rejected'], $karimJson['ready'], $karimJson['checked_in']],
+            array_map(fn ($i) => (int) $karim[$i]['v'], [3, 4, 5, 6, 7, 8]),
+            'أرقام كريم في Excel = أرقام الصفحة'
         );
-        $this->assertSame('100%', $karimCsv[9]); // رفض 1 من قرار واحد
+        $this->assertSame('num', $karim[3]['t'], 'الأعداد أعداد حقيقية لا نصوص');
+        $this->assertEqualsWithDelta(1.0, $karim[10]['v'], 0.0001); // نسبة الرفض: 1 من قرار واحد = 100% (رقم لا نص)
+        $this->assertSame('num', $karim[10]['t']);
 
-        // تصدير السجل المفصّل بالمرشحات نفسها
+        // سطر المجاميع
+        $total = $this->rowWhere($rows, 1, 'المجموع');
+        $this->assertNotNull($total);
+        foreach ([3 => 'reviewed', 4 => 'approved', 5 => 'corrections', 6 => 'rejected', 7 => 'ready', 8 => 'checked_in'] as $col => $key) {
+            $this->assertSame(array_sum(array_column($summary, $key)), (int) $total[$col]['v'], "مجموع {$key}");
+        }
+
+        // الفلتر على صفوف الأعوان فقط لا على المجاميع، وصف العناوين مجمَّد
+        $this->assertSame('A'.$headerRow.':J'.($headerRow + count($summary)), (string) $book['sheet']->autoFilter['ref']);
+        $this->assertSame((string) $headerRow, (string) $book['sheet']->sheetViews->sheetView->pane['ySplit']);
+
+        // ---- السجل المفصّل بالمرشحات نفسها
         $total = $this->getJson("/api/admin/activity/logs?period=today&actor_id={$this->karim->id}")->json('meta.total');
-        $csv   = $this->get("/api/admin/activity/export?period=today&scope=logs&actor_id={$this->karim->id}")->assertOk()->streamedContent();
-        $lines = array_map('str_getcsv', array_filter(explode("\n", trim(substr($csv, 3)))));
-        $this->assertCount($total + 1, $lines);
+        $bytes = $this->get("/api/admin/activity/export?period=today&scope=logs&actor_id={$this->karim->id}")->assertOk()->getContent();
+        $book  = $this->readXlsx($bytes);
+        $rows  = $book['rows'];
+
         $this->assertSame(4, $total);
-        $this->assertStringContainsString('••••4321', $csv);
-        $this->assertDoesNotMatchRegularExpression('/\d{18}/', $csv);
-        // حماية من حقن الصيغ في Excel
-        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertNotNull($this->rowWhere($rows, 1, 'المرشحات: العون: كريم بوزيد'));
+
+        $headerRow = array_key_first(array_filter($rows, fn ($r) => ($r[1]['v'] ?? null) === 'التاريخ'));
+        $this->assertSame(['التاريخ', 'الساعة', 'الفاعل', 'الصفة', 'العملية', 'المرجع', 'آخر 4 من رقم التعريف', 'الحالة السابقة', 'الحالة الجديدة', 'الملاحظة أو السبب', 'تفاصيل'], array_column($rows[$headerRow], 'v'));
+
+        $data = array_filter($rows, fn ($k) => $k > $headerRow, ARRAY_FILTER_USE_KEY);
+        $this->assertCount($total, $data, 'عدد صفوف Excel = عدد عمليات الصفحة');
+
+        // التاريخ والساعة قيمتان حقيقيتان (يمكن فرزهما) لا نصان
+        $first = reset($data);
+        $serial = (int) \Illuminate\Support\Carbon::parse('1899-12-30')->diffInDays(\Illuminate\Support\Carbon::parse('2026-11-11'));
+        $this->assertSame('num', $first[1]['t']);
+        $this->assertSame($serial, (int) $first[1]['v']);
+        $this->assertEqualsWithDelta(9.5 / 24, $first[2]['v'], 0.0001); // 09:30 (الأحدث أولًا)
+        $this->assertSame('رفض نهائي', $first[5]['v']);
+
+        // رقم التعريف: آخر 4 أرقام فقط
+        $this->assertSame('••••4321', $this->rowWhere($rows, 6, 'DRK-2026-000001')[7]['v']);
+        $this->assertDoesNotMatchRegularExpression('/\d{18}/', $book['xml']);
+
+        // حقن الصيغ مستحيل: النص يُحفظ نصًّا صرفًا كما كُتب، ولا توجد أي صيغة في الملف
+        $note = $this->rowWhere($rows, 10, '=HYPERLINK("http://x")');
+        $this->assertNotNull($note, 'الملاحظة محفوظة كما كُتبت دون إضافة أي حرف');
+        $this->assertSame('str', $note[10]['t']);
+        $this->assertStringNotContainsString('<f>', $book['xml']);
+        $this->assertStringNotContainsString('<f ', $book['xml']);
 
         // التصدير نفسه مسجَّل، مرة لكل تصدير، ولا يظهر داخل ملفه
         $exports = ActivityLog::where('action', 'log_exported')->orderBy('id')->get();
@@ -344,7 +448,19 @@ class ActivityReportTest extends TestCase
         $this->assertSame($this->admin->id, $exports[0]->actor_id);
         $this->assertSame(['summary', '2026-11-11', '2026-11-11'], [$exports[0]->meta['scope'], $exports[0]->meta['from'], $exports[0]->meta['to']]);
         $this->assertSame(['logs', 4, $this->karim->id], [$exports[1]->meta['scope'], $exports[1]->meta['rows'], $exports[1]->meta['actor_id']]);
-        $this->assertStringNotContainsString('تصدير السجل', $csv);
+        $this->assertStringNotContainsString('تصدير السجل', $book['xml']);
+    }
+
+    public function test_export_of_an_empty_period_is_still_a_valid_workbook(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        $book = $this->readXlsx($this->get('/api/admin/activity/export?period=today&scope=logs&actor_role=system')->assertOk()->getContent());
+        $this->assertNotNull($this->rowWhere($book['rows'], 1, 'لا توجد عمليات في هذه الفترة.'));
+
+        // لا نشاط اليوم: يبقى الملخص بأصفار لكل عون
+        $book = $this->readXlsx($this->get('/api/admin/activity/export?period=today&scope=summary')->assertOk()->getContent());
+        $this->assertSame(0, (int) $this->rowWhere($book['rows'], 1, 'كريم بوزيد')[3]['v']);
     }
 
     public function test_agent_sees_only_their_own_activity(): void
