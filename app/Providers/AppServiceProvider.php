@@ -11,6 +11,7 @@ use App\Observers\AppointmentActivityObserver;
 use App\Observers\ClosedDayActivityObserver;
 use App\Observers\DossierActivityObserver;
 use App\Services\ActivityLogger;
+use App\Support\DemoGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -32,6 +33,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // وضع العرض: لا يقلع الخادم إلا على قاعدة العرض المحلية (حماية ثانية غير أمري demo:*)
+        if (config('demo.enabled')) {
+            $connection = config('database.connections.'.config('database.default'), []);
+
+            DemoGuard::assertSafe(
+                ['host' => (string) ($connection['host'] ?? ''), 'port' => (string) ($connection['port'] ?? ''), 'database' => (string) ($connection['database'] ?? '')],
+                [app()->environment(), config('app.env')]
+            );
+        }
+
         // سجل النشاط: كل التسجيل يمر من هذه الـ observers (ومن الحدث StaffActionPerformed)
         Dossier::observe(DossierActivityObserver::class);
         Appointment::observe(AppointmentActivityObserver::class);
