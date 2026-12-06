@@ -21,8 +21,8 @@ class SlotController extends Controller
         $student = $request->boolean('student');
 
         $slots = TimeSlot::available()
-            ->whereDate('slot_date', '<=', now()->addDays(30)->toDateString())
-            ->when($request->query('date'), fn ($q, $date) => $q->whereDate('slot_date', $date))
+            ->where('slot_date', '<=', now()->addDays(30)->toDateString())
+            ->when($request->query('date'), fn ($q, $date) => $q->where('slot_date', $date))
             ->withCount([
                 'appointments as booked_count' => fn ($q) =>
                     $q->whereIn('status', AppointmentStatus::occupyingValues()),

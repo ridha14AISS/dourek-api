@@ -23,18 +23,25 @@ class CleanupController extends Controller
         $days   = $this->days($request);
         $cutoff = now()->subDays($days);
 
-        $dossiers = $this->dossiersQuery($cutoff)->with('documents')->get();
-
+        // على دفعات كما في التنفيذ: لا نحمّل كل الملفات القديمة في الذاكرة دفعة واحدة
+        $dossiers  = 0;
         $documents = 0;
         $bytes     = 0;
-        foreach ($dossiers as $dossier) {
-            $documents += $dossier->documents->count();
-            $bytes     += $purger->bytesOf($dossier->documents->pluck('path')->all());
-        }
+
+        $this->dossiersQuery($cutoff)
+            ->select('id')
+            ->with('documents:id,dossier_id,path')
+            ->chunkById(100, function ($chunk) use ($purger, &$dossiers, &$documents, &$bytes) {
+                foreach ($chunk as $dossier) {
+                    $dossiers++;
+                    $documents += $dossier->documents->count();
+                    $bytes     += $purger->bytesOf($dossier->documents->pluck('path')->all());
+                }
+            });
 
         return response()->json(['data' => [
             'days'          => $days,
-            'dossiers'      => $dossiers->count(),
+            'dossiers'      => $dossiers,
             'documents'     => $documents,
             'bytes'         => $bytes,
             'notifications' => $this->notificationsQuery($cutoff)->count(),

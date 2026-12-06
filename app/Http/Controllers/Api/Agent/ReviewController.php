@@ -28,7 +28,7 @@ class ReviewController extends Controller
             ->where('appointments.status', AppointmentStatus::Booked->value)
             ->where('dossiers.status', DossierStatus::Waiting->value)
             ->where('dossiers.review_status', ReviewStatus::Pending->value)
-            ->whereDate('time_slots.slot_date', '>=', today()->toDateString());
+            ->where('time_slots.slot_date', '>=', today()->toDateString());
 
         $total = (clone $base)->count();
 

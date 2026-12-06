@@ -88,7 +88,7 @@ class TimeSlot extends Model
     public function scopeAvailable(Builder $query): Builder
     {
         return $query
-            ->whereDate('slot_date', '>=', now()->addDay()->toDateString())
+            ->where('slot_date', '>=', now()->addDay()->toDateString())
             ->whereNotIn('slot_date', ClosedDay::select('closed_date'))
             ->whereRaw(
                 'capacity > (select count(*) from appointments

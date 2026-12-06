@@ -20,7 +20,7 @@ class PublicStatsController extends Controller
             $weekEnd = now()->addDays(7)->toDateString();
 
             $slots = TimeSlot::available()
-                ->whereDate('slot_date', '<=', $weekEnd)
+                ->where('slot_date', '<=', $weekEnd)
                 ->withCount([
                     'appointments as booked_count' => fn ($q) => $q->whereIn('status', AppointmentStatus::occupyingValues()),
                 ])

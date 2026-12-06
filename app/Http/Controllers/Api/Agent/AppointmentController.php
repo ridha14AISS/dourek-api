@@ -30,7 +30,7 @@ class AppointmentController extends Controller
             ->select('appointments.*')
             ->join('time_slots', 'time_slots.id', '=', 'appointments.time_slot_id')
             ->join('dossiers', 'dossiers.id', '=', 'appointments.dossier_id')
-            ->whereDate('time_slots.slot_date', $date)
+            ->where('time_slots.slot_date', $date)
             ->orderBy('time_slots.start_time')
             ->orderByDesc('dossiers.is_student_priority')
             ->with(['dossier.citizen', 'dossier.documents', 'timeSlot'])
