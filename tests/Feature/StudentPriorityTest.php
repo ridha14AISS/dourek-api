@@ -218,6 +218,30 @@ class StudentPriorityTest extends TestCase
         $this->assertDatabaseMissing('dossiers', ['id' => $dossier->id]);
     }
 
+    public function test_cancelling_a_deposit_appointment_deletes_the_dossier(): void
+    {
+        $citizen = $this->citizen(1);
+        $other   = $this->citizen(2);
+        $slot    = $this->slot(5, 3, 0);
+        $appt    = $this->book($citizen, $slot);
+        $dossier = $appt->dossier;
+
+        // مواطن آخر ينتظر مكانًا في الفترة نفسها
+        \App\Models\WaitlistEntry::create(['user_id' => $other->id, 'time_slot_id' => $slot->id, 'status' => 'waiting']);
+
+        Sanctum::actingAs($citizen);
+        $this->postJson("/api/citizen/appointments/{$appt->id}/cancel")->assertOk();
+
+        $this->assertDatabaseMissing('dossiers', ['id' => $dossier->id]);
+        $this->assertDatabaseMissing('appointments', ['id' => $appt->id]);
+        $this->assertDatabaseMissing('dossier_status_logs', ['dossier_id' => $dossier->id]);
+        $this->getJson('/api/citizen/dossiers')->assertOk()->assertJsonCount(0, 'data');
+
+        // المكان المحرَّر يُعرض على المنتظر، والمواطن يستطيع الحجز من جديد لنفس الوثيقة
+        $this->assertDatabaseHas('waitlist_entries', ['user_id' => $other->id, 'status' => 'offered']);
+        $this->assertSame(\App\Enums\DossierStatus::Waiting, $this->book($citizen, $this->slot(6, 3, 0))->dossier->status);
+    }
+
     public function test_agent_with_work_history_cannot_be_deleted_but_a_clean_one_can(): void
     {
         $admin = $this->user(UserRole::Admin, 'admin@dourek.test');

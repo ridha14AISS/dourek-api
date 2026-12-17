@@ -486,7 +486,10 @@ class DourekSystemTest extends TestCase
         // ب) إرسال طلب POST إلى الرابط الموقّع ينفذ الإلغاء فعليًا
         $this->postJson($pathAndQuery)->assertOk();
 
-        $this->assertSame(AppointmentStatus::Cancelled, $appointment->fresh()->status);
+        // إلغاء موعد الإيداع يحذف الملف نهائيًا بموعده وإشعاراته (ومنها إشعار التذكير)
+        $this->assertDatabaseMissing('appointments', ['id' => $appointment->id]);
+        $this->assertDatabaseMissing('dossiers', ['id' => $appointment->dossier_id]);
+        $this->assertDatabaseMissing('notifications', ['id' => $reminderNotification->id]);
 
         // التحقق من إشعار المواطن الثاني في قائمة الانتظار بتوفّر المقعد
         $waitlistNotif = $citizen2->notifications()->latest()->first();

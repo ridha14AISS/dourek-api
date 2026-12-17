@@ -65,7 +65,10 @@ class AppointmentController extends Controller
             $appt->update(['status' => AppointmentStatus::Cancelled]);
             $booking->afterCancellation($appt, $appt->dossier->citizen, 'إلغاء من المواطن عبر رابط التذكير');
 
-            return $appt->refresh()->load(['dossier.citizen', 'timeSlot']);
+            $appt->refresh()->load(['dossier.citizen', 'timeSlot']);
+            $booking->discardCancelledDeposit($appt); // موعد الإيداع: يُحذف الملف نهائيًا
+
+            return $appt;
         });
 
         AppointmentCancelled::dispatch($cancelled);
@@ -80,7 +83,9 @@ class AppointmentController extends Controller
         }
 
         return response()->json([
-            'message' => 'تم إلغاء الموعد بنجاح وإتاحة المقعد للمنتظرين.',
+            'message' => $cancelled->isPickup()
+                ? 'تم إلغاء موعد الاستلام. وثيقتك ما زالت جاهزة.'
+                : 'تم إلغاء الموعد وحذف الملف، وأُتيح المقعد للمنتظرين.',
             'data'    => AppointmentResource::make($cancelled),
         ]);
     }

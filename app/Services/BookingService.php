@@ -170,7 +170,10 @@ class BookingService
         });
     }
 
-    /** إلغاء الموعد (RG07: قبل 24 ساعة على الأقل) */
+    /**
+     * إلغاء المواطن لموعده (RG07: قبل 24 ساعة على الأقل).
+     * إلغاء موعد الإيداع يحذف الملف نهائيًا؛ إلغاء موعد الاستلام يُبقي الوثيقة جاهزة.
+     */
     public function cancel(Appointment $appointment, User $citizen): Appointment
     {
         $cancelled = DB::transaction(function () use ($appointment, $citizen) {
@@ -179,7 +182,10 @@ class BookingService
             $appointment->update(['status' => AppointmentStatus::Cancelled]);
             $this->afterCancellation($appointment, $citizen, 'إلغاء من طرف المواطن');
 
-            return $appointment->refresh()->load(['dossier', 'timeSlot']);
+            $appointment->refresh()->load(['dossier', 'timeSlot']);
+            $this->discardCancelledDeposit($appointment);
+
+            return $appointment;
         });
 
         AppointmentCancelled::dispatch($cancelled);
@@ -223,6 +229,24 @@ class BookingService
      * ما يحدث للملف بعد إلغاء موعده:
      * إلغاء موعد الإيداع يلغي الطلب كله، أما إلغاء موعد الاستلام فيُبقي الوثيقة «جاهزة» ليُحجز غيره.
      */
+    /**
+     * المواطن ألغى موعد الإيداع: الملف لم يُودَع بعد، فيُحذف نهائيًا بمواعيده وسجله وإشعاراته
+     * بدل أن يبقى «ملغى» في قائمته. يُستدعى داخل معاملة الإلغاء بعد تحميل dossier و timeSlot،
+     * فتبقى النسخة في الذاكرة صالحة للرد وللحدث AppointmentCancelled (قائمة الانتظار).
+     */
+    public function discardCancelledDeposit(Appointment $appointment): bool
+    {
+        $dossier = $appointment->dossier;
+
+        if ($appointment->isPickup() || ! $dossier || $dossier->status !== DossierStatus::Cancelled) {
+            return false;
+        }
+
+        app(DossierPurger::class)->purge($dossier);
+
+        return true;
+    }
+
     public function afterCancellation(Appointment $appointment, ?User $actor, string $note): void
     {
         $dossier = $appointment->dossier;
