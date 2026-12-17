@@ -17,11 +17,26 @@ return new class extends Migration
     {
         Schema::dropIfExists('dossier_documents');
 
-        Schema::table('dossiers', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('reviewed_by');
-            $table->dropIndex(['review_status']);
-            $table->dropColumn(['review_status', 'review_note', 'correction_note', 'reviewed_at']);
-        });
+        // كل خطوة تتحقق أولًا: TiDB لا يتراجع عن DDL عند الفشل، فيجب أن تُستأنف الهجرة بأمان
+        if (Schema::hasColumn('dossiers', 'reviewed_by')) {
+            Schema::table('dossiers', fn (Blueprint $table) => $table->dropConstrainedForeignId('reviewed_by'));
+        }
+
+        // TiDB يرفض حذف عمود داخل فهرس مركّب: نحذف الفهارس التي تضم review_status أولًا
+        foreach (['dossiers_status_review_status_index', 'dossiers_review_status_index'] as $index) {
+            if (Schema::hasIndex('dossiers', $index)) {
+                Schema::table('dossiers', fn (Blueprint $table) => $table->dropIndex($index));
+            }
+        }
+
+        $columns = array_values(array_filter(
+            ['review_status', 'review_note', 'correction_note', 'reviewed_at'],
+            fn ($column) => Schema::hasColumn('dossiers', $column)
+        ));
+
+        if ($columns) {
+            Schema::table('dossiers', fn (Blueprint $table) => $table->dropColumn($columns));
+        }
 
         // الملفات المرفوعة سابقًا لم يعد لها مرجع في القاعدة
         Storage::disk('local')->deleteDirectory('dossiers');
@@ -36,6 +51,7 @@ return new class extends Migration
             $table->timestamp('reviewed_at')->nullable()->after('correction_note');
             $table->foreignId('reviewed_by')->nullable()->after('reviewed_at')
                 ->constrained('users')->nullOnDelete();
+            $table->index(['status', 'review_status']);
         });
 
         Schema::create('dossier_documents', function (Blueprint $table) {
