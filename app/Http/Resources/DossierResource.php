@@ -27,7 +27,7 @@ class DossierResource extends JsonResource
             'citizen'             => $this->whenLoaded('citizen', fn () => [
                 'first_name' => $this->citizen->first_name,
                 'last_name'  => $this->citizen->last_name,
-                'nin'        => $this->citizen->nin,
+                'phone'      => $this->citizen->phone,
             ]),
             // الوثائق التي يُحضرها المواطن يوم موعد الإيداع (لا تُرفع)، وقائمة تحقق العون عند الشباك
             'required_documents'  => array_map(fn ($kind) => [

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\UserRole;
-use App\Http\Controllers\Api\Citizen\ProfileController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
@@ -19,10 +18,7 @@ class AuthController extends Controller
 {
     public function register(RegisterRequest $request): JsonResponse
     {
-        $user = new User(
-            $request->safe()->except(['wilaya_code', 'commune_id'])
-            + ProfileController::residenceAttributes($request->validated())
-        );
+        $user = new User($request->safe()->only(['first_name', 'last_name', 'phone', 'password']));
         $user->role = UserRole::Citizen;
         $user->save();
 
@@ -54,7 +50,7 @@ class AuthController extends Controller
         ]);
     }
 
-    /** المعرّف واحد من ثلاثة: بريد (فيه @)، أو رقم تعريف (18 رقمًا)، أو رقم هاتف بأي صيغة شائعة */
+    /** المعرّف: البريد للعون والمدير (فيه @)، ورقم الهاتف للمواطن بأي صيغة شائعة */
     private function findByLogin(string $login): ?User
     {
         if ($login === '') {
@@ -63,10 +59,6 @@ class AuthController extends Controller
 
         if (str_contains($login, '@')) {
             return User::where('email', $login)->first();
-        }
-
-        if (preg_match('/^\d{18}$/', $login)) {
-            return User::where('nin', $login)->first();
         }
 
         $phone = Phone::normalize($login);

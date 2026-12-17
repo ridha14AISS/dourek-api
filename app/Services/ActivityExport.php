@@ -98,7 +98,7 @@ class ActivityExport
         $x->row([[$this->exportedText($exportedBy), 'subtitle']], 'subtitle');
         $x->blankRow();
 
-        $header = $x->row(['التاريخ', 'الساعة', 'الفاعل', 'الصفة', 'العملية', 'المرجع', 'آخر 4 من رقم التعريف', 'الحالة السابقة', 'الحالة الجديدة', 'الملاحظة أو السبب', 'تفاصيل'], 'header', height: 34);
+        $header = $x->row(['التاريخ', 'الساعة', 'الفاعل', 'الصفة', 'العملية', 'المرجع', 'آخر 4 من الهاتف', 'الحالة السابقة', 'الحالة الجديدة', 'الملاحظة أو السبب', 'تفاصيل'], 'header', height: 34);
 
         $count = 0;
 
@@ -113,7 +113,7 @@ class ActivityExport
                 [self::roleLabel($row['actor']['role']), 'center'],
                 [$row['action']['label'], 'text'],
                 [$row['subject']['reference'], 'center'],
-                [$row['subject']['nin_last4'] ? '••••'.$row['subject']['nin_last4'] : null, 'center'],
+                [$row['subject']['phone_last4'] ? '••••'.$row['subject']['phone_last4'] : null, 'center'],
                 [$row['old_status'], 'center'],
                 [$row['new_status'], 'center'],
                 [$row['note'], 'text'],

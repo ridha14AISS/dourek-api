@@ -129,7 +129,6 @@ class DemoDataBuilder
 
         // حسابا المواطن المعروفان للتجربة، ثم بقية المواطنين
         $named = [['رضا', 'عيساني'], ['سلمى', 'بن يحيى']];
-        $usedNins = [];
         $tiaretCommunes = array_values(array_filter(Algeria::communes(), fn ($c) => $c['w'] === '14'));
         $allCommunes = array_values(Algeria::communes());
 
@@ -138,15 +137,6 @@ class DemoDataBuilder
             $first = $n < 2 ? $named[$n][0] : $this->pick($female ? self::FIRST_F : self::FIRST_M);
             $last = $n < 2 ? $named[$n][1] : $this->pick(self::LAST);
 
-            if ($n < 2) {
-                $nin = '10000000000000000'.($n + 1); // 100000000000000001 و 100000000000000002
-            } else {
-                do {
-                    $nin = '99'.str_pad((string) mt_rand(0, 9999999), 7, '0', STR_PAD_LEFT).str_pad((string) mt_rand(0, 999999999), 9, '0', STR_PAD_LEFT);
-                } while (isset($usedNins[$nin]));
-            }
-            $usedNins[$nin] = true;
-
             $commune = mt_rand(1, 100) <= 70 ? $this->pick($tiaretCommunes) : $this->pick($allCommunes);
             $wilaya = Algeria::wilaya($commune['w']);
 
@@ -154,7 +144,7 @@ class DemoDataBuilder
             $birth = $this->now->copy()->subYears($age)->subDays(mt_rand(1, 360))->startOfDay();
 
             $id = $this->addUser([
-                'nin' => $nin, 'first_name' => $first, 'last_name' => $last, 'role' => 'citizen',
+                'first_name' => $first, 'last_name' => $last, 'role' => 'citizen',
                 'birth_date' => $birth->toDateString(), 'wilaya_code' => $commune['w'], 'commune_id' => $commune['id'],
                 'wilaya_name' => $wilaya['ar'], 'commune_name' => $commune['ar'],
                 // رقم فريد يُدخل به المواطن: 0550000001 و 0550000002 للحسابين المعروفين
@@ -170,7 +160,7 @@ class DemoDataBuilder
         $id = $this->nextUserId++;
 
         $this->users[$id] = array_merge([
-            'id' => $id, 'nin' => null, 'first_name' => '', 'last_name' => '', 'email' => null, 'phone' => null,
+            'id' => $id, 'first_name' => '', 'last_name' => '', 'email' => null, 'phone' => null,
             'password' => $this->passwordHash, 'role' => 'citizen', 'is_active' => 1, 'remember_token' => null,
             'birth_date' => null, 'birth_place' => null, 'birth_locked_at' => null,
             'wilaya_code' => null, 'commune_id' => null, 'wilaya_name' => null, 'commune_name' => null,
@@ -340,7 +330,7 @@ class DemoDataBuilder
 
         $id = $this->nextDossierId++;
         $receipt = sprintf('DRK-%s-%06d', $bookedAt->format('Y'), $id);
-        $nin4 = substr((string) $citizen['nin'], -4);
+        $phone4 = substr((string) $citizen['phone'], -4);
         $address = Algeria::addressFor((int) $citizen['commune_id']) ?? "{$citizen['commune_name']}، ولاية {$citizen['wilaya_name']}";
 
         // ---------- ما بعد الموعد ----------
@@ -369,7 +359,7 @@ class DemoDataBuilder
             $status = 'absent';
             $markAt = $this->clampTime($slotEnd->copy()->addMinutes($this->between(11, 25)), $slotEnd, $this->now);
             $this->status($id, 'waiting', 'absent', null, 'لم يحضر في موعده', $markAt);
-            $this->act($markAt, null, 'marked_absent', 'dossier', $id, 'waiting', 'absent', null, ['receipt_number' => $receipt, 'nin_last4' => $nin4]);
+            $this->act($markAt, null, 'marked_absent', 'dossier', $id, 'waiting', 'absent', null, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
 
             if ($outcome === 'absent_reverted') {
                 $handler = $handler ?? $this->agentAt($markAt);
@@ -379,11 +369,11 @@ class DemoDataBuilder
                 $checkedInAt = $revAt;
                 $checkedInBy = $handler['id'];
                 $this->status($id, 'absent', 'received', $handler['id'], "إلغاء الغياب (attended): {$revertNote}", $revAt);
-                $this->act($revAt, $handler['id'], 'absence_reverted', 'dossier', $id, 'absent', 'received', $revertNote, ['mode' => 'attended', 'receipt_number' => $receipt, 'nin_last4' => $nin4]);
+                $this->act($revAt, $handler['id'], 'absence_reverted', 'dossier', $id, 'absent', 'received', $revertNote, ['mode' => 'attended', 'receipt_number' => $receipt, 'phone_last4' => $phone4]);
 
                 $status = 'received';
                 $t = $revAt;
-                $t = $this->advance($id, $receipt, $nin4, $handler, $t, 'ready', $status);
+                $t = $this->advance($id, $receipt, $phone4, $handler, $t, 'ready', $status);
             }
         } elseif (in_array($outcome, ['ready', 'rejected', 'processing', 'received'], true)) {
             $apptStatus = 'attended';
@@ -395,7 +385,7 @@ class DemoDataBuilder
             if ($this->chance(0.35)) {
                 $reminded24 = $slotStart->copy()->subHours(24);
                 if ($reminded24->gt($bookedAt)) {
-                    $this->act($reminded24, null, 'reminder_sent', 'dossier', $id, null, null, null, ['window' => '24h', 'receipt_number' => $receipt, 'nin_last4' => $nin4]);
+                    $this->act($reminded24, null, 'reminder_sent', 'dossier', $id, null, null, null, ['window' => '24h', 'receipt_number' => $receipt, 'phone_last4' => $phone4]);
                 } else {
                     $reminded24 = null;
                 }
@@ -403,11 +393,11 @@ class DemoDataBuilder
 
             $this->status($id, 'waiting', 'received', $handler['id'], 'مسح رمز QR', $checkedInAt);
             $manual = $this->chance(0.16);
-            $this->act($checkedInAt, $handler['id'], 'checked_in', 'dossier', $id, 'waiting', 'received', null, ['method' => $manual ? 'manual' : 'scan', 'appointment_id' => $this->nextAppointmentId, 'receipt_number' => $receipt, 'nin_last4' => $nin4]);
+            $this->act($checkedInAt, $handler['id'], 'checked_in', 'dossier', $id, 'waiting', 'received', null, ['method' => $manual ? 'manual' : 'scan', 'appointment_id' => $this->nextAppointmentId, 'receipt_number' => $receipt, 'phone_last4' => $phone4]);
 
             $target = $outcome === 'received' ? null : $outcome;
             if ($target !== null) {
-                $this->advance($id, $receipt, $nin4, $handler, $checkedInAt, $target, $status);
+                $this->advance($id, $receipt, $phone4, $handler, $checkedInAt, $target, $status);
             }
             $rejection = $this->lastRejection;
         } else {
@@ -416,7 +406,7 @@ class DemoDataBuilder
                 $r = $slotStart->copy()->subHours(24);
                 if ($r->lt($this->now) && $r->gt($bookedAt)) {
                     $reminded24 = $r;
-                    $this->act($r, null, 'reminder_sent', 'dossier', $id, null, null, null, ['window' => '24h', 'receipt_number' => $receipt, 'nin_last4' => $nin4]);
+                    $this->act($r, null, 'reminder_sent', 'dossier', $id, null, null, null, ['window' => '24h', 'receipt_number' => $receipt, 'phone_last4' => $phone4]);
                 }
             }
         }
@@ -445,7 +435,7 @@ class DemoDataBuilder
         }
 
         if ($status === 'ready') {
-            $this->addPickup($id, $receipt, $nin4, $citizenId, $o['pickup'] ?? null);
+            $this->addPickup($id, $receipt, $phone4, $citizenId, $o['pickup'] ?? null);
         }
         if (in_array($status, ['waiting', 'received', 'processing'], true)) {
             $this->activeNow["{$citizenId}|{$type}"] = true;
@@ -462,7 +452,7 @@ class DemoDataBuilder
      * موعد استلام الوثيقة الجاهزة: سُلِّمت، أو موعد قادم، أو فات، أو لم يُحجز بعد.
      * يُكتب بعد موعد الإيداع حتى تبقى أرقام المواعيد المتوقعة في سجل النشاط صحيحة.
      */
-    private function addPickup(int $id, string $receipt, string $nin4, int $citizenId, ?string $mode): void
+    private function addPickup(int $id, string $receipt, string $phone4, int $citizenId, ?string $mode): void
     {
         $readyAt = Carbon::parse($this->touch[$id]);
         if ($readyAt->gt($this->now->copy()->subHours(2))) {
@@ -504,7 +494,7 @@ class DemoDataBuilder
             $apptStatus = 'attended';
 
             $this->status($id, 'ready', 'delivered', $agent['id'], 'تسليم الوثيقة للمواطن', $checkedInAt);
-            $this->act($checkedInAt, $agent['id'], 'document_delivered', 'dossier', $id, 'ready', 'delivered', null, ['appointment_id' => $apptId, 'receipt_number' => $receipt, 'nin_last4' => $nin4]);
+            $this->act($checkedInAt, $agent['id'], 'document_delivered', 'dossier', $id, 'ready', 'delivered', null, ['appointment_id' => $apptId, 'receipt_number' => $receipt, 'phone_last4' => $phone4]);
             $this->dossiers[$id]['status'] = 'delivered';
             $this->dossiers[$id]['updated_at'] = $checkedInAt->toDateTimeString();
         } elseif ($ended) {
@@ -544,7 +534,7 @@ class DemoDataBuilder
     }
 
     /** معالجة بعد الاستقبال: قيد الإنجاز ثم جاهز أو مرفوض (الأحداث بعد «الآن» لا تُكتب) */
-    private function advance(int $id, string $receipt, string $nin4, array $handler, Carbon $from, string $target, string &$status): Carbon
+    private function advance(int $id, string $receipt, string $phone4, array $handler, Carbon $from, string $target, string &$status): Carbon
     {
         $this->lastRejection = null;
         $t = $from->copy()->addMinutes($this->between(8, 40));
@@ -554,7 +544,7 @@ class DemoDataBuilder
         }
 
         $this->status($id, 'received', 'processing', $handler['id'], null, $t);
-        $this->act($t, $handler['id'], 'processing_started', 'dossier', $id, 'received', 'processing', null, ['receipt_number' => $receipt, 'nin_last4' => $nin4]);
+        $this->act($t, $handler['id'], 'processing_started', 'dossier', $id, 'received', 'processing', null, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
         $status = 'processing';
         $this->touch[$id] = $t->toDateTimeString();
 
@@ -576,12 +566,12 @@ class DemoDataBuilder
         if ($target === 'rejected') {
             $reason = $this->pick(self::REJECT_REASONS);
             $this->status($id, 'processing', 'rejected', $decisionAgent['id'], $reason, $d);
-            $this->act($d, $decisionAgent['id'], 'dossier_rejected', 'dossier', $id, 'processing', 'rejected', $reason, ['receipt_number' => $receipt, 'nin_last4' => $nin4]);
+            $this->act($d, $decisionAgent['id'], 'dossier_rejected', 'dossier', $id, 'processing', 'rejected', $reason, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
             $status = 'rejected';
             $this->lastRejection = $reason;
         } else {
             $this->status($id, 'processing', 'ready', $decisionAgent['id'], null, $d);
-            $this->act($d, $decisionAgent['id'], 'dossier_ready', 'dossier', $id, 'processing', 'ready', null, ['receipt_number' => $receipt, 'nin_last4' => $nin4]);
+            $this->act($d, $decisionAgent['id'], 'dossier_ready', 'dossier', $id, 'processing', 'ready', null, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
             $status = 'ready';
         }
 
@@ -780,7 +770,7 @@ class DemoDataBuilder
         $this->status($dossierId, $d['status'], $d['status'], $agent['id'], "تصحيح تاريخ الميلاد من طرف العون: {$old->toDateString()} ← {$new->toDateString()}", $at);
         $this->act($at, $agent['id'], 'birth_date_corrected', 'dossier', $dossierId, null, null, null, [
             'old_birth_date' => $old->toDateString(), 'new_birth_date' => $new->toDateString(),
-            'receipt_number' => $d['receipt_number'], 'nin_last4' => substr((string) $this->users[$d['citizen_id']]['nin'], -4),
+            'receipt_number' => $d['receipt_number'], 'phone_last4' => substr((string) $this->users[$d['citizen_id']]['phone'], -4),
         ]);
     }
 

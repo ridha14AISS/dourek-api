@@ -18,7 +18,7 @@ class User extends Authenticatable
     use HasApiTokens, HasFactory, Notifiable;
 
     protected $fillable = [
-        'nin', 'first_name', 'last_name', 'birth_date', 'birth_place', 'birth_locked_at',
+        'first_name', 'last_name', 'birth_date', 'birth_place', 'birth_locked_at',
         'wilaya_code', 'commune_id', 'wilaya_name', 'commune_name',
         'email', 'phone', 'password', 'is_active',
     ];

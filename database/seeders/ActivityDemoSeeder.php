@@ -55,7 +55,7 @@ class ActivityDemoSeeder extends Seeder
 
                 foreach (range(1, mt_rand(4, 9)) as $n) {
                     $receipt++;
-                    $ref  = ['receipt_number' => 'DRK-DEMO-'.$receipt, 'nin_last4' => str_pad((string) mt_rand(0, 9999), 4, '0', STR_PAD_LEFT)];
+                    $ref  = ['receipt_number' => 'DRK-DEMO-'.$receipt, 'phone_last4' => str_pad((string) mt_rand(0, 9999), 4, '0', STR_PAD_LEFT)];
                     $hour = $late && mt_rand(1, 12) === 1 ? mt_rand(19, 21) : mt_rand(8, 15);
                     $at   = $day->copy()->setTime($hour, mt_rand(0, 59));
 
@@ -82,7 +82,7 @@ class ActivityDemoSeeder extends Seeder
 
         // ملف تغيّرت حالته أكثر من 3 مرات هذا الأسبوع (يظهر في التنبيهات)
         $agent = User::where('email', 'karim.demo@dourek.test')->first();
-        $ref   = ['receipt_number' => 'DRK-DEMO-000001', 'nin_last4' => '7788'];
+        $ref   = ['receipt_number' => 'DRK-DEMO-000001', 'phone_last4' => '7788'];
         $at    = now()->subHours(3);
         foreach ([['waiting', 'absent', ActivityAction::MarkedAbsent], ['absent', 'received', ActivityAction::AbsenceReverted], ['received', 'processing', ActivityAction::ProcessingStarted], ['processing', 'ready', ActivityAction::DossierReady]] as $i => [$old, $new, $action]) {
             $this->row($action === ActivityAction::MarkedAbsent ? null : $agent, $action, $at->copy()->addMinutes($i * 10), 1, $ref, $old, $new);
@@ -92,7 +92,7 @@ class ActivityDemoSeeder extends Seeder
         if ($admin) {
             $this->row($admin, ActivityAction::DayClosed, now()->subDays(2)->setTime(9, 5), null, ['date' => today()->addDays(5)->toDateString(), 'cancelled_appointments' => 3], null, null, 'عطلة رسمية', 'closed_day');
             $this->row($admin, ActivityAction::AgentPasswordReset, now()->subDay()->setTime(10, 30), $agent->id, ['subject_name' => $agent->full_name], null, null, null, 'user');
-            $this->row($admin, ActivityAction::DocumentDelivered, now()->subDay()->setTime(11, 0), 2, ['receipt_number' => 'DRK-DEMO-000002', 'nin_last4' => '1020'], 'ready', 'delivered');
+            $this->row($admin, ActivityAction::DocumentDelivered, now()->subDay()->setTime(11, 0), 2, ['receipt_number' => 'DRK-DEMO-000002', 'phone_last4' => '1020'], 'ready', 'delivered');
         }
 
         foreach (range(1, 6) as $i) {

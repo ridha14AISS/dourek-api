@@ -49,7 +49,7 @@ class ActivityLogTest extends TestCase
         $this->seq++;
 
         $citizen = new User([
-            'nin' => sprintf('1000000000000%05d', $this->seq), 'first_name' => 'مواطن', 'last_name' => "رقم {$this->seq}",
+            'phone' => sprintf('05500%05d', $this->seq), 'first_name' => 'مواطن', 'last_name' => "رقم {$this->seq}",
             'birth_date' => '1999-05-15', 'wilaya_code' => '14', 'commune_id' => 483, 'wilaya_name' => 'تيارت', 'commune_name' => 'تيارت',
             'password' => 'Password@123', 'is_active' => true,
         ]);

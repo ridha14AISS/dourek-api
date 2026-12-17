@@ -27,17 +27,16 @@ class DourekSystemTest extends TestCase
         Storage::fake('local');
     }
 
-    private function createCitizen(string $nin = '100000000000000001', string $email = 'citizen1@dourek.test'): User
+    private function createCitizen(string $phone = '0550000001', string $email = 'citizen1@dourek.test'): User
     {
         $user = new User([
-            'nin'        => $nin,
             'first_name' => 'أحمد',
             'last_name'  => 'بن علي',
             'birth_date' => '1999-05-15',
             'birth_place' => 'تيارت',
             'wilaya_code' => '14', 'commune_id' => 483, 'wilaya_name' => 'تيارت', 'commune_name' => 'تيارت',
             'email'      => $email,
-            'phone'      => '05' . substr($nin, -8), // الرقم فريد: يُشتق من رقم التعريف
+            'phone'      => $phone,
             'password'   => 'Password@123',
             'is_active'  => true,
         ]);
@@ -72,17 +71,12 @@ class DourekSystemTest extends TestCase
         ]);
     }
 
-    /** RG01: رقم التعريف الوطني NIN من 18 رقمًا وفريد */
-    public function test_rg01_citizen_registration_validates_unique_18_digit_nin(): void
+    /** RG01: الحساب يُنشأ برقم هاتف فريد */
+    public function test_rg01_citizen_registration_requires_a_unique_phone(): void
     {
         $payload = [
-            'nin'                   => '123456789012345678',
             'first_name'            => 'رضا',
             'last_name'             => 'عيساني',
-            'birth_date'            => '1990-03-25',
-            'birth_place'           => 'تيارت',
-            'wilaya_code'           => '14',
-            'commune_id'            => 483,
             'phone'                 => '0661234567',
             'password'              => 'Secret@123',
             'password_confirmation' => 'Secret@123',
@@ -90,8 +84,8 @@ class DourekSystemTest extends TestCase
 
         $this->postJson('/api/register', $payload)->assertCreated();
 
-        // محاولة التسجيل بنفس الـ NIN مرة ثانية ترفض بـ 422
-        $this->postJson('/api/register', $payload)->assertStatus(422);
+        // التسجيل بالرقم نفسه مرة ثانية يُرفض
+        $this->postJson('/api/register', $payload)->assertStatus(422)->assertJsonValidationErrors('phone');
     }
 
     /** RG02: لا يمكن حجز موعدين نشطين لنفس نوع الوثيقة ويجوز لوثيقة مختلفة */
@@ -127,8 +121,8 @@ class DourekSystemTest extends TestCase
     /** RG03 + شرط الأماكن: لا يمكن تجاوز سعة الفترة عند حجز آخر مكان */
     public function test_rg03_and_capacity_limit_prevents_overbooking_last_seat(): void
     {
-        $citizen1 = $this->createCitizen('100000000000000001', 'c1@dourek.test');
-        $citizen2 = $this->createCitizen('100000000000000002', 'c2@dourek.test');
+        $citizen1 = $this->createCitizen('0500000001', 'c1@dourek.test');
+        $citizen2 = $this->createCitizen('0500000002', 'c2@dourek.test');
 
         // فترة بسعة مقعد واحد فقط (capacity = 1)
         $slot    = $this->createFutureSlot(3, 1);
@@ -442,8 +436,8 @@ class DourekSystemTest extends TestCase
     /** التذكيرات (24h/2h) + الإلغاء بضغطة واحدة عبر الرابط الموقّع + إشعار قائمة الانتظار */
     public function test_reminders_signed_cancel_and_waitlist_notification(): void
     {
-        $citizen1 = $this->createCitizen('100000000000000011', 'c11@dourek.test');
-        $citizen2 = $this->createCitizen('100000000000000012', 'c12@dourek.test');
+        $citizen1 = $this->createCitizen('0500000011', 'c11@dourek.test');
+        $citizen2 = $this->createCitizen('0500000012', 'c12@dourek.test');
         $service  = app(BookingService::class);
 
         // فترة بعد 24 ساعة بالضبط (ضمن نافذة 23..25 ساعة)

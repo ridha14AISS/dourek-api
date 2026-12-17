@@ -119,15 +119,15 @@ class ActivityLogger
         return ['id' => $user->id, 'role' => $user->role->value, 'name' => $user->full_name];
     }
 
-    /** لقطة تبقى مقروءة حتى لو حُذف الملف أو الحساب لاحقًا. لا يُحفظ رقم التعريف كاملًا. */
+    /** لقطة تبقى مقروءة حتى لو حُذف الملف أو الحساب لاحقًا. لا يُحفظ رقم الهاتف كاملًا. */
     private function snapshot(?Model $subject): array
     {
         if ($subject instanceof Dossier) {
-            $nin = (string) ($subject->citizen?->nin ?? '');
+            $phone = (string) ($subject->citizen?->phone ?? '');
 
             return [
                 'receipt_number' => $subject->receipt_number,
-                'nin_last4'      => $nin !== '' ? substr($nin, -4) : null,
+                'phone_last4'    => $phone !== '' ? substr($phone, -4) : null,
             ];
         }
 

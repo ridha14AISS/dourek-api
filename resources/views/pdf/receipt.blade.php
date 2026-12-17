@@ -108,7 +108,7 @@
             font-weight: bold;
             color: #0f172a;
         }
-        .nin {
+        .phone {
             font-size: 14pt;
             font-weight: bold;
             letter-spacing: 1.2px;
@@ -225,10 +225,10 @@
                     <td class="label">الاسم واللقب</td>
                     <td class="value">{{ $citizenName }}</td>
                 </tr>
-                @if(!empty($nin))
+                @if(!empty($phone))
                 <tr>
-                    <td class="label">رقم التعريف الوطني</td>
-                    <td class="value"><span class="nin" dir="ltr">{{ $ninGrouped }}</span></td>
+                    <td class="label">رقم الهاتف</td>
+                    <td class="value"><span class="phone" dir="ltr">{{ $phone }}</span></td>
                 </tr>
                 @endif
                 <tr>

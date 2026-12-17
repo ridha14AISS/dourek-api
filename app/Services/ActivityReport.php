@@ -148,12 +148,12 @@ class ActivityReport
                 'type'      => $log->subject_type,
                 'id'        => $log->subject_id,
                 'reference' => $meta['receipt_number'] ?? $meta['subject_name'] ?? $meta['date'] ?? null,
-                'nin_last4' => $meta['nin_last4'] ?? null,
+                'phone_last4' => $meta['phone_last4'] ?? null,
             ],
             'old_status'  => $this->statusLabel($log->old_status),
             'new_status'  => $this->statusLabel($log->new_status),
             'note'        => $log->note,
-            'details'     => collect($meta)->except(['actor_name', 'receipt_number', 'nin_last4', 'subject_name'])->all(),
+            'details'     => collect($meta)->except(['actor_name', 'receipt_number', 'phone_last4', 'nin_last4', 'subject_name'])->all(),
         ];
     }
 

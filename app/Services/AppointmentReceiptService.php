@@ -20,8 +20,7 @@ class AppointmentReceiptService
 
         $html = view('pdf.receipt', [
             'citizenName'   => trim($citizen->first_name . ' ' . $citizen->last_name),
-            'nin'           => $citizen->nin,
-            'ninGrouped'    => trim(chunk_split((string) $citizen->nin, 3, ' ')),
+            'phone'         => $citizen->phone,
             'receiptNumber' => $dossier->receipt_number,
             'documentType'  => $dossier->document_type->label(),
             'reason'        => $dossier->reason->label(),

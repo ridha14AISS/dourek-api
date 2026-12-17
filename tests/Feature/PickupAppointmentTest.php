@@ -29,7 +29,7 @@ class PickupAppointmentTest extends TestCase
         $this->seq++;
 
         $user = new User([
-            'nin' => sprintf('2000000000000%05d', $this->seq), 'first_name' => 'مواطن', 'last_name' => "رقم {$this->seq}",
+            'first_name' => 'مواطن', 'last_name' => "رقم {$this->seq}",
             'birth_date' => '1999-05-15', 'wilaya_code' => '14', 'commune_id' => 483, 'wilaya_name' => 'تيارت', 'commune_name' => 'تيارت',
             'phone' => sprintf('05500%05d', $this->seq), 'password' => 'Password@123', 'is_active' => true,
         ]);

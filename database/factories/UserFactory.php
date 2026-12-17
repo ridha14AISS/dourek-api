@@ -24,22 +24,21 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'nin'        => fake()->unique()->numerify('##################'), // 18 رقمًا (RG01)
             'first_name' => fake()->firstName(),
             'last_name'  => fake()->lastName(),
             'email'      => null,
-            'phone'      => null,
+            'phone'      => fake()->unique()->numerify('055#######'), // المواطن يدخل برقم هاتفه
             'password'   => static::$password ??= Hash::make('password'),
             'role'       => 'citizen',
             'is_active'  => true,
         ];
     }
 
-    /** عون الشباك: يدخل بالبريد الإلكتروني لا برقم التعريف. */
+    /** عون الشباك: يدخل بالبريد الإلكتروني لا برقم الهاتف. */
     public function agent(): static
     {
         return $this->state(fn () => [
-            'nin'   => null,
+            'phone' => null,
             'email' => fake()->unique()->safeEmail(),
             'role'  => 'agent',
         ]);

@@ -14,7 +14,7 @@ class LoginRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'login'    => ['required', 'string'], // للمواطن: رقم التعريف أو رقم الهاتف. للعون والمدير: البريد
+            'login'    => ['required', 'string'], // للمواطن: رقم الهاتف. للعون والمدير: البريد
             'password' => ['required', 'string'],
         ];
     }

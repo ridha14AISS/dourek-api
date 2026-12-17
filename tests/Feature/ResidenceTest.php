@@ -27,7 +27,7 @@ class ResidenceTest extends TestCase
     private function citizen(array $attrs = []): User
     {
         $user = new User(array_merge([
-            'nin' => '100000000000000001', 'first_name' => 'اختبار', 'last_name' => 'بلدية',
+            'phone' => '0550000001', 'first_name' => 'اختبار', 'last_name' => 'بلدية',
             'birth_date' => '1990-03-25', 'birth_place' => 'تيارت',
             'password' => 'Password@123', 'is_active' => true,
         ], $attrs));
@@ -50,26 +50,19 @@ class ResidenceTest extends TestCase
         ];
     }
 
-    public function test_registration_requires_a_valid_wilaya_commune_pair_and_derives_names(): void
+    public function test_profile_requires_a_valid_wilaya_commune_pair_and_derives_names(): void
     {
-        $base = [
-            'nin' => '123456789012345678', 'first_name' => 'رضا', 'last_name' => 'عيساني',
-            'birth_date' => '1990-03-25', 'birth_place' => 'تيارت',
-            'phone' => '0661234567', 'password' => 'Secret@123', 'password_confirmation' => 'Secret@123',
-        ];
-
-        $this->postJson('/api/register', $base)
-            ->assertStatus(422)->assertJsonValidationErrors(['wilaya_code', 'commune_id']);
+        Sanctum::actingAs($this->citizen(['wilaya_code' => null, 'commune_id' => null, 'wilaya_name' => null, 'commune_name' => null]));
 
         // بلدية من ولاية أخرى مع رمز ولاية مختلف
-        $this->postJson('/api/register', $base + ['wilaya_code' => '14', 'commune_id' => self::ALGER_CENTRE])
+        $this->patchJson('/api/citizen/profile', ['wilaya_code' => '14', 'commune_id' => self::ALGER_CENTRE])
             ->assertStatus(422)->assertJsonValidationErrors('commune_id');
 
-        $this->postJson('/api/register', $base + ['wilaya_code' => '14', 'commune_id' => self::TIARET])
-            ->assertCreated()
-            ->assertJsonPath('user.wilaya_code', '14')
-            ->assertJsonPath('user.wilaya_name', 'تيارت')
-            ->assertJsonPath('user.commune_name', 'تيارت');
+        $this->patchJson('/api/citizen/profile', ['wilaya_code' => '14', 'commune_id' => self::TIARET])
+            ->assertOk()
+            ->assertJsonPath('data.wilaya_code', '14')
+            ->assertJsonPath('data.wilaya_name', 'تيارت')
+            ->assertJsonPath('data.commune_name', 'تيارت');
     }
 
     public function test_booking_writes_the_dossier_address_from_the_account_residence(): void

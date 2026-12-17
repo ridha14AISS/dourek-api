@@ -46,30 +46,28 @@ class BirthDataTest extends TestCase
         ];
     }
 
-    public function test_registration_requires_birth_data_and_returns_it(): void
+    public function test_registration_takes_no_birth_data_and_booking_asks_for_it(): void
     {
-        $base = [
-            'nin'                   => '123456789012345678',
+        $this->postJson('/api/register', [
             'first_name'            => 'رضا',
             'last_name'             => 'عيساني',
             'phone'                 => '0661234567',
             'password'              => 'Secret@123',
             'password_confirmation' => 'Secret@123',
-        ];
-
-        $this->postJson('/api/register', $base)
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['birth_date']);
-
-        $this->postJson('/api/register', $base + ['birth_date' => '1990-03-25', 'birth_place' => 'تيارت', 'wilaya_code' => '14', 'commune_id' => 483])
+        ])
             ->assertCreated()
-            ->assertJsonPath('user.birth_date', '1990-03-25')
+            ->assertJsonPath('user.birth_date', null)
             ->assertJsonPath('user.birth_locked', false);
+
+        // بلا تاريخ ميلاد يُرفض الحجز برسالة واضحة
+        Sanctum::actingAs(User::where('phone', '0661234567')->firstOrFail());
+        $this->postJson('/api/citizen/dossiers', $this->bookingPayload())
+            ->assertStatus(422)->assertJsonValidationErrors('profile');
     }
 
     public function test_citizen_edits_birth_data_until_first_booking_then_it_locks(): void
     {
-        $citizen = $this->user(UserRole::Citizen, ['nin' => '100000000000000001', 'birth_date' => '1990-03-25', 'birth_place' => 'تيارت']);
+        $citizen = $this->user(UserRole::Citizen, ['phone' => '0550000001', 'birth_date' => '1990-03-25', 'birth_place' => 'تيارت']);
         Sanctum::actingAs($citizen);
 
         // قبل أي حجز: التعديل مسموح
@@ -96,7 +94,7 @@ class BirthDataTest extends TestCase
 
     public function test_booking_is_refused_when_the_account_has_no_birth_data(): void
     {
-        $citizen = $this->user(UserRole::Citizen, ['nin' => '100000000000000002']);
+        $citizen = $this->user(UserRole::Citizen, ['phone' => '0550000002']);
         Sanctum::actingAs($citizen);
 
         $this->post('/api/citizen/dossiers', $this->bookingPayload(), ['Accept' => 'application/json'])
@@ -106,7 +104,7 @@ class BirthDataTest extends TestCase
 
     public function test_agent_corrects_birth_data_on_the_account_and_the_dossier(): void
     {
-        $citizen = $this->user(UserRole::Citizen, ['nin' => '100000000000000003', 'birth_date' => '1990-03-25', 'birth_place' => 'تيارت']);
+        $citizen = $this->user(UserRole::Citizen, ['phone' => '0550000003', 'birth_date' => '1990-03-25', 'birth_place' => 'تيارت']);
         $agent   = $this->user(UserRole::Agent, ['email' => 'agent@dourek.test']);
 
         Sanctum::actingAs($citizen);

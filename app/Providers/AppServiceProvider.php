@@ -51,7 +51,9 @@ class AppServiceProvider extends ServiceProvider
 
         // الدخول: عدّاد لكل حساب مع IP، وسقف أوسع للـ IP كله
         RateLimiter::for('login', function (Request $request) {
-            $account = strtolower(trim((string) $request->input('login')));
+            // الهاتف نفسه بصيغ مختلفة يشترك في عدّاد واحد
+            $login   = strtolower(trim((string) $request->input('login')));
+            $account = \App\Support\Phone::normalize($login) ?? $login;
 
             return [
                 Limit::perMinute(8)->by($account.'|'.$request->ip()),

@@ -30,10 +30,10 @@ class StudentPriorityTest extends TestCase
         Storage::fake('local');
     }
 
-    private function user(UserRole $role, string $email, ?string $nin = null, bool $active = true): User
+    private function user(UserRole $role, string $email, ?string $phone = null, bool $active = true): User
     {
         $user = new User([
-            'nin'        => $nin,
+            'phone'      => $phone,
             'first_name' => 'اسم',
             'last_name'  => 'لقب',
             'birth_date' => '1999-05-15',
@@ -51,7 +51,7 @@ class StudentPriorityTest extends TestCase
 
     private function citizen(int $n): User
     {
-        return $this->user(UserRole::Citizen, "c{$n}@dourek.test", '10000000000000000' . $n);
+        return $this->user(UserRole::Citizen, "c{$n}@dourek.test", sprintf('05500000%02d', $n));
     }
 
     private function slot(int $daysAhead, int $capacity, int $priority): TimeSlot

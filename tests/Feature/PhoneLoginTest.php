@@ -9,7 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-/** المواطن يسجّل برقم هاتفه ويدخل به أو برقم التعريف */
+/** المواطن يسجّل برقم هاتفه ويدخل به؛ لا رقم تعريف وطني في المنصة */
 class PhoneLoginTest extends TestCase
 {
     use RefreshDatabase;
@@ -17,12 +17,8 @@ class PhoneLoginTest extends TestCase
     private function registration(array $overrides = []): array
     {
         return array_merge([
-            'nin'                   => '123456789012345678',
             'first_name'            => 'رضا',
             'last_name'             => 'عيساني',
-            'birth_date'            => '1990-03-25',
-            'wilaya_code'           => '14',
-            'commune_id'            => 483,
             'phone'                 => '0661234567',
             'password'              => 'Secret@123',
             'password_confirmation' => 'Secret@123',
@@ -56,19 +52,24 @@ class PhoneLoginTest extends TestCase
             ->assertJsonPath('user.phone', '0661234567');
 
         // الرقم نفسه بصيغة أخرى، لحساب آخر
-        $this->postJson('/api/register', $this->registration(['nin' => '123456789012345679', 'phone' => '0661 23 45 67']))
+        $this->postJson('/api/register', $this->registration(['first_name' => 'آخر', 'phone' => '0661 23 45 67']))
             ->assertStatus(422)->assertJsonValidationErrors('phone');
     }
 
-    public function test_citizen_logs_in_with_phone_or_nin_and_staff_with_email(): void
+    public function test_citizen_logs_in_with_phone_only_and_staff_with_email(): void
     {
-        $this->postJson('/api/register', $this->registration())->assertCreated();
+        $this->postJson('/api/register', $this->registration())->assertCreated()
+            ->assertJsonMissingPath('user.nin');
 
-        foreach (['0661234567', '0661 23 45 67', '+213661234567', '123456789012345678'] as $login) {
+        foreach (['0661234567', '0661 23 45 67', '+213661234567'] as $login) {
             $this->postJson('/api/login', ['login' => $login, 'password' => 'Secret@123'])
                 ->assertOk()
-                ->assertJsonPath('user.nin', '123456789012345678');
+                ->assertJsonPath('user.phone', '0661234567');
         }
+
+        // رقم تعريف من 18 رقمًا لم يعد معرّفًا للدخول
+        $this->postJson('/api/login', ['login' => '123456789012345678', 'password' => 'Secret@123'])
+            ->assertStatus(422)->assertJsonValidationErrors('login');
 
         $this->postJson('/api/login', ['login' => '0661234567', 'password' => 'wrong-password'])
             ->assertStatus(422)->assertJsonValidationErrors('login');
@@ -84,17 +85,17 @@ class PhoneLoginTest extends TestCase
             ->assertOk()->assertJsonPath('user.role', 'agent');
     }
 
-    public function test_an_older_account_without_phone_can_add_one_from_its_profile(): void
+    public function test_an_account_without_phone_can_add_one_from_its_profile(): void
     {
         $old = new User([
-            'nin' => '100000000000000001', 'first_name' => 'قديم', 'last_name' => 'بلا هاتف',
+            'first_name' => 'قديم', 'last_name' => 'بلا هاتف',
             'birth_date' => '1990-03-25', 'password' => 'Secret@123', 'is_active' => true,
         ]);
         $old->role = UserRole::Citizen;
         $old->save();
 
         $other = new User([
-            'nin' => '100000000000000002', 'first_name' => 'آخر', 'last_name' => 'مواطن',
+            'first_name' => 'آخر', 'last_name' => 'مواطن',
             'birth_date' => '1990-03-25', 'phone' => '0550000001', 'password' => 'Secret@123', 'is_active' => true,
         ]);
         $other->role = UserRole::Citizen;
@@ -109,6 +110,6 @@ class PhoneLoginTest extends TestCase
             ->assertOk()->assertJsonPath('data.phone', '0550000002');
 
         $this->postJson('/api/login', ['login' => '0550000002', 'password' => 'Secret@123'])
-            ->assertOk()->assertJsonPath('user.nin', '100000000000000001');
+            ->assertOk()->assertJsonPath('user.first_name', 'قديم');
     }
 }

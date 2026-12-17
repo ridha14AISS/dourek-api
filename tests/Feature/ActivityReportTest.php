@@ -69,7 +69,7 @@ class ActivityReportTest extends TestCase
 
     public function test_only_the_admin_can_open_the_activity_pages(): void
     {
-        $citizen = new User(['nin' => '100000000000000001', 'first_name' => 'مواطن', 'last_name' => 'عادي', 'password' => 'Password@123', 'is_active' => true]);
+        $citizen = new User(['phone' => '0550000001', 'first_name' => 'مواطن', 'last_name' => 'عادي', 'password' => 'Password@123', 'is_active' => true]);
         $citizen->role = UserRole::Citizen;
         $citizen->save();
 
@@ -189,11 +189,11 @@ class ActivityReportTest extends TestCase
         $this->assertCount(3, $rows);
     }
 
-    public function test_detail_log_filters_pagination_and_masked_nin(): void
+    public function test_detail_log_filters_pagination_and_masked_phone(): void
     {
         foreach (range(1, 30) as $i) {
             $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-11 09:00:00', [
-                'meta' => ['receipt_number' => sprintf('DRK-2026-%06d', $i), 'nin_last4' => '4321'],
+                'meta' => ['receipt_number' => sprintf('DRK-2026-%06d', $i), 'phone_last4' => '4321'],
             ]);
         }
         $this->record($this->karim, ActivityAction::DossierRejected, '2026-11-11 09:30:00', ['note' => 'وثيقة مزوّرة']);
@@ -217,9 +217,9 @@ class ActivityReportTest extends TestCase
         $this->assertSame('وثيقة مزوّرة', $first['note']);
         $this->assertStringStartsWith('2026-11-11T09:30:00', $first['at']);
 
-        // رقم التعريف: آخر 4 أرقام فقط، ولا يظهر كاملًا في أي مكان
+        // رقم الهاتف: آخر 4 أرقام فقط، ولا يظهر كاملًا في أي مكان
         $second = $page1->json('data.1');
-        $this->assertSame('4321', $second['subject']['nin_last4']);
+        $this->assertSame('4321', $second['subject']['phone_last4']);
         $this->assertStringStartsWith('DRK-2026-', $second['subject']['reference']);
         $this->assertDoesNotMatchRegularExpression('/\d{18}/', $page1->getContent());
 
@@ -362,7 +362,7 @@ class ActivityReportTest extends TestCase
     public function test_export_is_a_real_excel_file_matching_the_view_and_is_itself_logged(): void
     {
         foreach (range(1, 3) as $i) {
-            $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-11 09:00:00', ['meta' => ['receipt_number' => "DRK-2026-00000{$i}", 'nin_last4' => '4321']]);
+            $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-11 09:00:00', ['meta' => ['receipt_number' => "DRK-2026-00000{$i}", 'phone_last4' => '4321']]);
         }
         $this->record($this->karim, ActivityAction::DossierRejected, '2026-11-11 09:30:00', ['note' => '=HYPERLINK("http://x")']);
         $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-01 09:00:00'); // خارج اليوم
@@ -418,7 +418,7 @@ class ActivityReportTest extends TestCase
         $this->assertNotNull($this->rowWhere($rows, 1, 'المرشحات: العون: كريم بوزيد'));
 
         $headerRow = array_key_first(array_filter($rows, fn ($r) => ($r[1]['v'] ?? null) === 'التاريخ'));
-        $this->assertSame(['التاريخ', 'الساعة', 'الفاعل', 'الصفة', 'العملية', 'المرجع', 'آخر 4 من رقم التعريف', 'الحالة السابقة', 'الحالة الجديدة', 'الملاحظة أو السبب', 'تفاصيل'], array_column($rows[$headerRow], 'v'));
+        $this->assertSame(['التاريخ', 'الساعة', 'الفاعل', 'الصفة', 'العملية', 'المرجع', 'آخر 4 من الهاتف', 'الحالة السابقة', 'الحالة الجديدة', 'الملاحظة أو السبب', 'تفاصيل'], array_column($rows[$headerRow], 'v'));
 
         $data = array_filter($rows, fn ($k) => $k > $headerRow, ARRAY_FILTER_USE_KEY);
         $this->assertCount($total, $data, 'عدد صفوف Excel = عدد عمليات الصفحة');
@@ -431,7 +431,7 @@ class ActivityReportTest extends TestCase
         $this->assertEqualsWithDelta(9.5 / 24, $first[2]['v'], 0.0001); // 09:30 (الأحدث أولًا)
         $this->assertSame('رفض نهائي', $first[5]['v']);
 
-        // رقم التعريف: آخر 4 أرقام فقط
+        // رقم الهاتف: آخر 4 أرقام فقط
         $this->assertSame('••••4321', $this->rowWhere($rows, 6, 'DRK-2026-000001')[7]['v']);
         $this->assertDoesNotMatchRegularExpression('/\d{18}/', $book['xml']);
 
@@ -489,7 +489,7 @@ class ActivityReportTest extends TestCase
         $this->getJson('/api/agent/activity?period=today')->assertJsonPath('meta.total', 1);
 
         // المواطن لا يدخل
-        $citizen = new User(['nin' => '100000000000000002', 'first_name' => 'مواطن', 'last_name' => 'عادي', 'password' => 'Password@123', 'is_active' => true]);
+        $citizen = new User(['phone' => '0550000002', 'first_name' => 'مواطن', 'last_name' => 'عادي', 'password' => 'Password@123', 'is_active' => true]);
         $citizen->role = UserRole::Citizen;
         $citizen->save();
         Sanctum::actingAs($citizen);

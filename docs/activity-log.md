@@ -37,7 +37,7 @@
 `id`, `actor_id` (null للنظام), `actor_role`, `action`, `subject_type`, `subject_id`, `old_status`, `new_status`, `note`, `meta` (JSON), `ip_address`, `created_at`.
 
 - لا يوجد `updated_at` ولا مفاتيح أجنبية: السطر يبقى بعد حذف الملف أو الحساب، ولذلك يحفظ `meta` لقطة من اسم الفاعل ورقم الوصل.
-- رقم التعريف الوطني لا يُحفظ كاملًا أبدًا: آخر 4 أرقام فقط (`meta.nin_last4`).
+- رقم هاتف المواطن لا يُحفظ كاملًا أبدًا: آخر 4 أرقام فقط (`meta.phone_last4`). الأسطر القديمة تحمل `meta.nin_last4` من زمن رقم التعريف الوطني ولا تُعرض.
 - الفهارس: `(actor_id, created_at)`، `(action, created_at)`، `(subject_type, subject_id)`.
 
 ## السجل لا يُعدَّل ولا يُحذف
