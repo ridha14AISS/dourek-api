@@ -256,7 +256,7 @@ classDiagram
         delivered
         rejected
         absent
-        cancelled
+        cancelled «قديم: لم يعد يُستعمل، الإلغاء يحذف الملف»
         +isActive() bool
         +allowedNext() array
     }
@@ -566,8 +566,7 @@ stateDiagram-v2
     [*] --> waiting : المواطن يحجز موعد إيداع
     waiting --> received : العون يمسح QR الإيداع
     waiting --> absent : فات الموعد دون حضور (النظام)
-    waiting --> [*] : المواطن يلغي موعد الإيداع (يُحذف الملف نهائيًا)
-    waiting --> cancelled : المدير يغلق اليوم
+    waiting --> [*] : إلغاء موعد الإيداع من المواطن أو بإغلاق اليوم (يُحذف الملف نهائيًا)
     absent --> received : العون يلغي الغياب
     received --> processing : العون
     received --> rejected : العون (السبب إجباري)
@@ -577,7 +576,6 @@ stateDiagram-v2
     ready --> delivered : العون يمسح QR الاستلام
     delivered --> [*]
     rejected --> [*]
-    cancelled --> [*]
     absent --> [*]
 
     note right of ready
@@ -800,7 +798,7 @@ sequenceDiagram
     opt cancel_appointments = true
         loop كل موعد booked في ذلك اليوم
             D->>B: afterCancellation()
-            Note right of B: الإيداع → الملف ملغى<br/>الاستلام → الملف يبقى جاهزًا
+            Note right of B: الإيداع → يُحذف الملف نهائيًا<br/>الاستلام → الملف يبقى جاهزًا
             D-->>C: إشعار AppointmentCancelledByClosure
         end
     end
@@ -860,7 +858,7 @@ flowchart TB
 | RG03 | لا حجز في فترة امتلأت سعتها (قفل FOR UPDATE على الفترة) |
 | RG04 | الحجز من الغد فصاعدًا، لا في اليوم نفسه، ولا في يوم مغلق |
 | RG07 | الإلغاء والتأجيل مسموحان حتى 24 ساعة قبل الموعد |
-| — | إلغاء المواطن لموعد الإيداع يحذف الملف نهائيًا؛ إلغاء موعد الاستلام يُبقي الوثيقة جاهزة |
+| — | إلغاء موعد الإيداع (من المواطن أو بإغلاق المدير لليوم) يحذف الملف نهائيًا؛ إلغاء موعد الاستلام يُبقي الوثيقة جاهزة |
 | — | مسح QR يقبل مواعيد اليوم فقط |
 | — | الغياب يُسجَّل بعد نهاية الفترة + 10 دقائق |
 | — | 3 غيابات إيداع غير معذورة في 6 أشهر ⇒ منع الحجز 14 يومًا |

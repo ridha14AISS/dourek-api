@@ -230,7 +230,7 @@ class ActivityLogTest extends TestCase
         $this->assertSame('عطل تقني', $closed->note);
         $this->assertSame($date, $closed->meta['date']);
         $this->assertSame(2, $closed->meta['cancelled_appointments']);
-        $this->assertSame(DossierStatus::Cancelled, $a1->dossier->fresh()->status);
+        $this->assertDatabaseMissing('dossiers', ['id' => $a1->dossier_id]); // الإغلاق يحذف ملفات الإيداع
         $this->assertSame(1, ActivityLog::count());
 
         $this->deleteJson("/api/admin/closed-days/{$dayId}")->assertOk();

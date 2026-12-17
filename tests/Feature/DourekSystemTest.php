@@ -288,8 +288,16 @@ class DourekSystemTest extends TestCase
         ])->assertCreated()
           ->assertJsonPath('cancelled_appointments', 1);
 
-        $this->assertSame(AppointmentStatus::Cancelled, $appointment->fresh()->status);
-        $this->assertSame(DossierStatus::Cancelled, $appointment->dossier->fresh()->status);
+        // موعد الإيداع يُلغى ويُحذف ملفه نهائيًا، ويبقى للمواطن إشعار بالسبب
+        $this->assertDatabaseMissing('appointments', ['id' => $appointment->id]);
+        $this->assertDatabaseMissing('dossiers', ['id' => $appointment->dossier_id]);
+
+        $notice = $citizen->notifications()->latest()->first();
+        $this->assertSame('appointment_cancelled', $notice->data['type']);
+        $this->assertStringContainsString('عطل تقني', $notice->data['message']);
+        $this->assertStringContainsString('حُذف ملف الطلب', $notice->data['message']);
+        $this->assertNull($notice->data['dossier_id']);
+        $this->assertSame($appointment->dossier->receipt_number, $notice->data['receipt_number']);
     }
 
     /** التسلسل الهرمي للصلاحيات + تحميل وصل الموعد PDF (EF04) */

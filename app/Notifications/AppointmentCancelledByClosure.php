@@ -36,9 +36,10 @@ class AppointmentCancelledByClosure extends Notification
             'title'          => $pickup ? 'تم إلغاء موعد الاستلام' : 'تم إلغاء موعدك',
             'message'        => $pickup
                 ? "أُلغي موعد استلام وثيقتك بتاريخ {$date} الساعة {$time} بسبب إغلاق اليوم{$reason}. وثيقتك ما زالت جاهزة، احجز موعد استلام آخر."
-                : "أُلغي موعدك بتاريخ {$date} الساعة {$time} بسبب إغلاق اليوم{$reason}. يمكنك حجز موعد جديد في أي وقت.",
-            'dossier_id'     => $dossier->id,
-            'appointment_id' => $this->appointment->id,
+                : "أُلغي موعدك بتاريخ {$date} الساعة {$time} بسبب إغلاق اليوم{$reason}، وحُذف ملف الطلب. يمكنك حجز موعد جديد في أي وقت.",
+            // موعد الإيداع حُذف مع ملفه: لا نُبقي مراجع إلى سجلات غير موجودة
+            'dossier_id'     => $pickup ? $dossier->id : null,
+            'appointment_id' => $pickup ? $this->appointment->id : null,
             'receipt_number' => $dossier->receipt_number,
             'document_type'  => $type->value,
             'action'         => $pickup ? 'book_pickup' : 'rebook',

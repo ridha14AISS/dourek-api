@@ -55,14 +55,16 @@ class DayClosureService
 
             foreach ($booked as $appointment) {
                 $appointment->update(['status' => AppointmentStatus::Cancelled]);
-                // إيداع: يُلغى الطلب. استلام: تبقى الوثيقة جاهزة ويحجز المواطن موعدًا آخر
+                // إيداع: يُحذف الملف نهائيًا. استلام: تبقى الوثيقة جاهزة ويحجز المواطن موعدًا آخر
                 $this->booking->afterCancellation($appointment, $admin, $note);
+                $this->booking->discardCancelledDeposit($appointment);
             }
 
             return ['closed_day' => $closedDay, 'booked' => $booked];
         });
 
-        // بعد نجاح المعاملة: إخبار المواطنين (فشل إشعار لا يُلغي الإغلاق)
+        // بعد نجاح المعاملة: إخبار المواطنين (فشل إشعار لا يُلغي الإغلاق).
+        // النسخ في الذاكرة ما زالت تحمل بيانات الملف المحذوف (النوع ورقم الوصل) لنص الإشعار.
         foreach ($result['booked'] as $appointment) {
             try {
                 $appointment->dossier->user?->notify( // نفس الاسم هنا
