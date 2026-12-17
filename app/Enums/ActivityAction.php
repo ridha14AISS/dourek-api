@@ -6,6 +6,7 @@ namespace App\Enums;
 enum ActivityAction: string
 {
     // مراجعة الملفات ومعالجتها
+    // (المراجعة عن بعد وطلبات التصحيح أُلغيت مع رفع الوثائق؛ تبقى حالاتها لقراءة السجل القديم)
     case ReviewApproved       = 'review_approved';
     case CorrectionRequested  = 'correction_requested';
     case CorrectionNoteEdited = 'correction_note_edited';
@@ -13,6 +14,7 @@ enum ActivityAction: string
     case DossierReady         = 'dossier_ready';
     case DossierRejected      = 'dossier_rejected';
     case CheckedIn            = 'checked_in';
+    case DocumentDelivered    = 'document_delivered';
     case AbsenceReverted      = 'absence_reverted';
     case BirthDateCorrected   = 'birth_date_corrected';
 
@@ -48,6 +50,7 @@ enum ActivityAction: string
             self::DossierReady         => 'جاهز للاستلام',
             self::DossierRejected      => 'رفض نهائي',
             self::CheckedIn            => 'تسجيل الحضور',
+            self::DocumentDelivered    => 'تسليم الوثيقة',
             self::AbsenceReverted      => 'إلغاء الغياب',
             self::BirthDateCorrected   => 'تصحيح تاريخ الميلاد',
             self::AgentCreated         => 'إنشاء حساب عون',
@@ -60,7 +63,7 @@ enum ActivityAction: string
             self::SlotsGenerated       => 'توليد فترات',
             self::SlotUpdated          => 'تعديل أماكن فترة',
             self::SlotDeleted          => 'حذف فترة',
-            self::DocumentsPurged      => 'تنظيف الوثائق القديمة',
+            self::DocumentsPurged      => 'تنظيف البيانات القديمة',
             self::LogExported          => 'تصدير السجل',
             self::MarkedAbsent         => 'تسجيل غياب (آلي)',
             self::ReminderSent         => 'إرسال تذكير (آلي)',

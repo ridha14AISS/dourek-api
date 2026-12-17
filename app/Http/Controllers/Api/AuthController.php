@@ -9,6 +9,7 @@ use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -33,9 +34,7 @@ class AuthController extends Controller
 
     public function login(LoginRequest $request): JsonResponse
     {
-        $login = $request->validated('login');
-
-        $user = User::where('nin', $login)->orWhere('email', $login)->first();
+        $user = $this->findByLogin(trim((string) $request->validated('login')));
 
         if (! $user || ! Hash::check($request->validated('password'), $user->password)) {
             throw ValidationException::withMessages([
@@ -53,6 +52,26 @@ class AuthController extends Controller
             'token' => $user->createToken('auth')->plainTextToken,
             'user'  => new UserResource($user),
         ]);
+    }
+
+    /** المعرّف واحد من ثلاثة: بريد (فيه @)، أو رقم تعريف (18 رقمًا)، أو رقم هاتف بأي صيغة شائعة */
+    private function findByLogin(string $login): ?User
+    {
+        if ($login === '') {
+            return null;
+        }
+
+        if (str_contains($login, '@')) {
+            return User::where('email', $login)->first();
+        }
+
+        if (preg_match('/^\d{18}$/', $login)) {
+            return User::where('nin', $login)->first();
+        }
+
+        $phone = Phone::normalize($login);
+
+        return $phone ? User::where('phone', $phone)->first() : null;
     }
 
     public function logout(Request $request): JsonResponse

@@ -19,7 +19,7 @@ class DossierController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $dossiers = $request->user()->dossiers()
-            ->with(['appointment.timeSlot', 'logs'])
+            ->with(['appointment.timeSlot', 'pickupAppointment.timeSlot', 'logs'])
             ->latest()
             ->get();
 
@@ -30,10 +30,7 @@ class DossierController extends Controller
     {
         $appointment = $booking->book(
             $request->user(),
-            $request->safe()->only([
-                'document_type', 'reason', 'is_student', 'time_slot_id',
-            ]),
-            $request->file('documents')
+            $request->safe()->only(['document_type', 'reason', 'is_student', 'time_slot_id'])
         );
 
         return AppointmentResource::make($appointment)->response()->setStatusCode(201);
@@ -43,22 +40,36 @@ class DossierController extends Controller
     {
         abort_unless($dossier->citizen_id === $request->user()->id, 404);
 
-        return DossierResource::make($dossier->load(['documents', 'appointment.timeSlot']));
+        return DossierResource::make($dossier->load(['appointment.timeSlot', 'pickupAppointment.timeSlot', 'logs']));
     }
 
-    /** حذف ملف منتهٍ (جاهز / مرفوض / غياب / ملغى) مع وثائقه لتحرير المساحة */
+    /** حجز موعد استلام الوثيقة بعد أن تصبح جاهزة */
+    public function bookPickup(Request $request, Dossier $dossier, BookingService $booking): JsonResponse
+    {
+        abort_unless($dossier->citizen_id === $request->user()->id, 404);
+
+        $data = $request->validate([
+            'time_slot_id' => ['required', 'integer', 'exists:time_slots,id'],
+        ]);
+
+        $appointment = $booking->bookPickup($dossier, (int) $data['time_slot_id'], $request->user());
+
+        return AppointmentResource::make($appointment)->response()->setStatusCode(201);
+    }
+
+    /** حذف ملف منتهٍ (مُسلَّم / مرفوض / غياب / ملغى) من القائمة نهائيًا */
     public function destroy(Request $request, Dossier $dossier, DossierPurger $purger): JsonResponse
     {
         abort_unless($dossier->citizen_id === $request->user()->id, 404);
 
         if (! $purger->canPurge($dossier)) {
             throw ValidationException::withMessages([
-                'dossier' => ['لا يمكن حذف ملف ما زال قيد المعالجة. يمكنك إلغاء موعده أولًا.'],
+                'dossier' => ['لا يمكن حذف ملف ما زال قيد المعالجة أو لم تُستلم وثيقته بعد. يمكنك إلغاء موعده أولًا.'],
             ]);
         }
 
         $purger->purge($dossier);
 
-        return response()->json(['message' => 'تم حذف الملف ووثائقه نهائيًا.']);
+        return response()->json(['message' => 'تم حذف الملف نهائيًا.']);
     }
 }

@@ -9,12 +9,10 @@ use App\Enums\RequestReason;
 use App\Enums\UserRole;
 use App\Models\Appointment;
 use App\Models\Dossier;
-use App\Models\DossierDocument;
 use App\Models\TimeSlot;
 use App\Models\User;
 use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -67,21 +65,6 @@ class StudentPriorityTest extends TestCase
         ]);
     }
 
-    private function files(bool $student = false): array
-    {
-        $kinds = ['birth_certificate', 'residence_certificate'];
-        if ($student) {
-            $kinds[] = 'school_certificate';
-        }
-
-        $files = [];
-        foreach ($kinds as $kind) {
-            $files[$kind] = UploadedFile::fake()->create("{$kind}.pdf", 50, 'application/pdf');
-        }
-
-        return $files;
-    }
-
     private function payload(TimeSlot $slot, bool $student = false): array
     {
         return [
@@ -97,11 +80,7 @@ class StudentPriorityTest extends TestCase
 
     private function book(User $user, TimeSlot $slot, bool $student = false): Appointment
     {
-        return app(BookingService::class)->book(
-            $user,
-            $this->payload($slot, $student),
-            $this->files($student)
-        );
+        return app(BookingService::class)->book($user, $this->payload($slot, $student));
     }
 
     private function apiBook(User $user, TimeSlot $slot, bool $student = false)
@@ -110,7 +89,7 @@ class StudentPriorityTest extends TestCase
 
         return $this->post(
             '/api/citizen/dossiers',
-            array_merge($this->payload($slot, $student), ['documents' => $this->files($student)]),
+            $this->payload($slot, $student),
             ['Accept' => 'application/json']
         );
     }
@@ -153,16 +132,15 @@ class StudentPriorityTest extends TestCase
         $this->apiBook($r3, $slot, true)->assertStatus(422);
     }
 
-    public function test_student_without_school_certificate_is_rejected(): void
+    public function test_student_dossier_lists_the_school_certificate_to_bring(): void
     {
         $slot = $this->slot(4, 2, 1);
 
-        Sanctum::actingAs($this->citizen(1));
-        $this->post(
-            '/api/citizen/dossiers',
-            array_merge($this->payload($slot, true), ['documents' => $this->files(false)]),
-            ['Accept' => 'application/json']
-        )->assertStatus(422)->assertJsonValidationErrors('documents.school_certificate');
+        $this->apiBook($this->citizen(1), $slot, true)->assertCreated()
+            ->assertJsonPath('data.dossier.required_documents.2.kind', 'school_certificate');
+
+        $this->apiBook($this->citizen(2), $slot)->assertCreated()
+            ->assertJsonCount(2, 'data.dossier.required_documents');
     }
 
     public function test_reserved_seats_are_released_to_everyone_within_48_hours(): void
@@ -199,52 +177,29 @@ class StudentPriorityTest extends TestCase
         $this->assertSame($to->id, $moved->time_slot_id);
     }
 
-    public function test_cleanup_deletes_only_uploaded_documents_and_keeps_statistics_rows(): void
-    {
-        $admin = $this->user(UserRole::Admin, 'admin@dourek.test');
-        $appt  = $this->book($this->citizen(1), $this->slot(5, 3, 0));
-        $dossier = $appt->dossier;
-
-        $paths = $dossier->documents->pluck('path')->all();
-        $this->assertNotEmpty($paths);
-        foreach ($paths as $path) {
-            Storage::disk('local')->assertExists($path);
-        }
-
-        $dossier->update(['status' => DossierStatus::Ready]);
-        DB::table('dossiers')->where('id', $dossier->id)->update(['updated_at' => now()->subDays(30)]);
-
-        Sanctum::actingAs($admin);
-        $this->postJson('/api/admin/cleanup', ['days' => 7])
-            ->assertOk()
-            ->assertJsonPath('data.dossiers', 1)
-            ->assertJsonPath('data.documents', count($paths));
-
-        // الصفوف التي تقوم عليها الإحصائيات بقيت
-        $this->assertDatabaseHas('dossiers', ['id' => $dossier->id]);
-        $this->assertDatabaseHas('appointments', ['id' => $appt->id]);
-        $this->assertDatabaseHas('dossier_status_logs', ['dossier_id' => $dossier->id]);
-
-        // والوثائق ذهبت من القاعدة والقرص
-        $this->assertSame(0, DossierDocument::where('dossier_id', $dossier->id)->count());
-        foreach ($paths as $path) {
-            Storage::disk('local')->assertMissing($path);
-        }
-    }
-
-    public function test_cleanup_does_not_crash_when_a_file_is_already_missing(): void
+    public function test_cleanup_deletes_only_old_read_notifications(): void
     {
         $admin   = $this->user(UserRole::Admin, 'admin@dourek.test');
-        $dossier = $this->book($this->citizen(1), $this->slot(5, 3, 0))->dossier;
+        $citizen = $this->citizen(1);
+        $appt    = $this->book($citizen, $this->slot(5, 3, 0));
 
-        Storage::disk('local')->delete($dossier->documents->first()->path);
-
-        $dossier->update(['status' => DossierStatus::Rejected]);
-        DB::table('dossiers')->where('id', $dossier->id)->update(['updated_at' => now()->subDays(30)]);
+        $notify = fn (?string $readAt, string $createdAt) => DB::table('notifications')->insert([
+            'id' => (string) \Illuminate\Support\Str::uuid(), 'type' => 'test', 'notifiable_type' => User::class,
+            'notifiable_id' => $citizen->id, 'data' => '{}', 'read_at' => $readAt, 'created_at' => $createdAt, 'updated_at' => $createdAt,
+        ]);
+        $notify(now()->subDays(20), now()->subDays(30)); // مقروء وقديم: يُحذف
+        $notify(null, now()->subDays(30));               // غير مقروء: يبقى
+        $notify(now(), now()->subDay());                  // حديث: يبقى
 
         Sanctum::actingAs($admin);
-        $this->postJson('/api/admin/cleanup', ['days' => 7])->assertOk();
-        $this->assertSame(0, DossierDocument::where('dossier_id', $dossier->id)->count());
+        $this->getJson('/api/admin/cleanup?days=7')->assertOk()->assertJsonPath('data.notifications', 1);
+        $this->postJson('/api/admin/cleanup', ['days' => 7])->assertOk()->assertJsonPath('data.notifications', 1);
+
+        $this->assertSame(2, DB::table('notifications')->count());
+        // الملف والموعد وسجل الحالات (أساس الإحصائيات) لا تُمس
+        $this->assertDatabaseHas('dossiers', ['id' => $appt->dossier_id]);
+        $this->assertDatabaseHas('appointments', ['id' => $appt->id]);
+        $this->assertDatabaseHas('dossier_status_logs', ['dossier_id' => $appt->dossier_id]);
     }
 
     public function test_citizen_cannot_delete_a_ready_dossier_but_can_delete_a_cancelled_one(): void

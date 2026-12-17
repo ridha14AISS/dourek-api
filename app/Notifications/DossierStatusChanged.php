@@ -34,7 +34,7 @@ class DossierStatusChanged extends Notification
             return [
                 'type'           => 'dossier_rejected',
                 'title'          => 'تم رفض ملفك لعدم استيفاء الشروط',
-                'message'        => "تعذّر قبول ملفك لطلب {$docLabel} بعد فحص الوثائق المرفوعة.{$reason} لا داعي للتنقل إلى المصلحة؛ يمكنك تصحيح الوثائق وحجز موعد جديد.",
+                'message'        => "تعذّر قبول ملفك لطلب {$docLabel} بعد فحص الوثائق.{$reason} يمكنك تجهيز الوثائق المطلوبة وحجز موعد جديد.",
                 'dossier_id'     => $this->dossier->id,
                 'appointment_id' => $appointment?->id,
                 'receipt_number' => $this->dossier->receipt_number,
@@ -46,11 +46,12 @@ class DossierStatusChanged extends Notification
             return [
                 'type'           => 'dossier_ready',
                 'title'          => 'وثيقتك جاهزة للاستلام ✓',
-                'message'        => "وثيقة {$docLabel} (وصل رقم {$this->dossier->receipt_number}) جاهزة للاستلام لدى مصلحة الوثائق البيومترية بالبلدية.",
+                'message'        => "وثيقة {$docLabel} (وصل رقم {$this->dossier->receipt_number}) جاهزة. احجز موعدًا لاستلامها من مصلحة الوثائق البيومترية بالبلدية.",
                 'dossier_id'     => $this->dossier->id,
                 'appointment_id' => $appointment?->id,
                 'receipt_number' => $this->dossier->receipt_number,
                 'document_type'  => $type->value,
+                'action'         => 'book_pickup',
             ];
         }
 

@@ -43,11 +43,18 @@ class MarkAbsentAppointments extends Command
                         }
 
                         $appointment->update(['status' => AppointmentStatus::Missed]);
-                        $dossier->changeStatus(
-                            DossierStatus::Absent,
-                            null,
-                            'لم يحضر في موعده'
-                        );
+
+                        // فوات موعد الاستلام لا يغيّر الملف: الوثيقة تبقى «جاهزة» حتى يحجز موعدًا آخر
+                        if ($appointment->isPickup()) {
+                            $dossier->logs()->create([
+                                'from_status' => $dossier->status->value,
+                                'to_status'   => $dossier->status->value,
+                                'changed_by'  => null,
+                                'note'        => 'لم يحضر في موعد الاستلام',
+                            ]);
+                        } else {
+                            $dossier->changeStatus(DossierStatus::Absent, null, 'لم يحضر في موعده');
+                        }
 
                         $appointment->setRelation('dossier', $dossier);
 

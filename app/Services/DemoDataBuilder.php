@@ -2,16 +2,11 @@
 
 namespace App\Services;
 
-use App\Enums\DocumentKind;
-use App\Enums\DocumentType;
-use App\Enums\RequestReason;
 use App\Support\Algeria;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Mpdf\Mpdf;
 
 /**
  * يبني بيانات العرض الوهمية في قاعدة dourek_demo.
@@ -31,18 +26,10 @@ class DemoDataBuilder
 
     private const REJECT_REASONS = [
         'صورة الوثيقة غير مطابقة للمواصفات المطلوبة.',
-        'الوثائق المرفوعة لا تخص صاحب الطلب.',
+        'الوثائق المقدَّمة لا تخص صاحب الطلب.',
         'شهادة الإقامة منتهية الصلاحية.',
-        'اختلاف في المعلومات بين الوثائق المرفوعة.',
+        'اختلاف في المعلومات بين الوثائق المقدَّمة.',
         'الوثيقة القديمة غير صالحة للتجديد.',
-    ];
-
-    private const CORRECTION_NOTES = [
-        'صورة شهادة الإقامة غير واضحة، أعد رفعها.',
-        'شهادة الميلاد ناقصة الصفحة الثانية.',
-        'الوثيقة المرفوعة مقطوعة من الأطراف.',
-        'ارفع نسخة أوضح من التصريح بالضياع.',
-        'الشهادة الطبية غير مقروءة.',
     ];
 
     /** @var callable */
@@ -64,7 +51,6 @@ class DemoDataBuilder
     private array $closedDays = [];   // date => reason
 
     private array $dossiers = [];
-    private array $documents = [];
     private array $appointments = [];
     private array $statusLogs = [];
     private array $activity = [];
@@ -101,9 +87,6 @@ class DemoDataBuilder
         ($this->report)('حفظ في قاعدة العرض');
         $this->persist();
 
-        ($this->report)('وثائق PDF تجريبية');
-        $this->writeDocumentFiles();
-
         return [
             'المدير' => 1,
             'الأعوان' => count($this->agents),
@@ -111,7 +94,6 @@ class DemoDataBuilder
             'فترات المواعيد' => count($this->slots),
             'الملفات' => count($this->dossiers),
             'المواعيد' => count($this->appointments),
-            'الوثائق المرفوعة' => count($this->documents),
             'سجل حالات الملفات' => count($this->statusLogs),
             'سجل نشاط الأعوان' => count($this->activity),
         ];
@@ -175,6 +157,8 @@ class DemoDataBuilder
                 'nin' => $nin, 'first_name' => $first, 'last_name' => $last, 'role' => 'citizen',
                 'birth_date' => $birth->toDateString(), 'wilaya_code' => $commune['w'], 'commune_id' => $commune['id'],
                 'wilaya_name' => $wilaya['ar'], 'commune_name' => $commune['ar'],
+                // رقم فريد يُدخل به المواطن: 0550000001 و 0550000002 للحسابين المعروفين
+                'phone' => $n < 2 ? '055000000'.($n + 1) : '0'.(5 + $n % 3).sprintf('%08d', 30000000 + $n),
             ], $this->now->copy()->subDays(mt_rand(10, 110)));
 
             $this->citizenIds[] = $id;
@@ -323,15 +307,11 @@ class DemoDataBuilder
         return $t->gt($max) ? $max->copy() : $t;
     }
 
-    private function kindsFor(string $type, string $reason, bool $student): array
-    {
-        return DocumentRequirements::for(DocumentType::from($type), RequestReason::from($reason), $student);
-    }
-
     /**
      * ينشئ ملفًا كاملًا بقصته. $o:
-     *  outcome: ready|rejected|processing|received|absent|absent_reverted|cancelled|cancelled_closure|pending|approved|needs_correction|corrected
+     *  outcome: ready|rejected|processing|received|absent|absent_reverted|cancelled|cancelled_closure|upcoming
      *  citizen, type, reason, slot, bookedAt?, agent? (العون المعالج), reject? (احتمال الرفض)
+     *  pickup? (للوثيقة الجاهزة): delivered|booked|none، وإلا يُختار عشوائيًا
      */
     private function createDossier(array $o): int
     {
@@ -348,7 +328,6 @@ class DemoDataBuilder
         $birth = Carbon::parse($citizen['birth_date']);
         $age = (int) floor($birth->diffInYears($this->now));
         $student = $type === 'identity_card' && $reason === 'first_time' && $age >= 14 && $age <= 17;
-        $kinds = $this->kindsFor($type, $reason, $student);
 
         // وقت الحجز: قبل الموعد بيومين إلى اثني عشر يومًا، وليس في المستقبل
         $bookedAt = $o['bookedAt'] ?? $slotStart->copy()->subDays($this->between(2, 12))->setTime($this->between(8, 18), $this->between(0, 59));
@@ -363,51 +342,6 @@ class DemoDataBuilder
         $receipt = sprintf('DRK-%s-%06d', $bookedAt->format('Y'), $id);
         $nin4 = substr((string) $citizen['nin'], -4);
         $address = Algeria::addressFor((int) $citizen['commune_id']) ?? "{$citizen['commune_name']}، ولاية {$citizen['wilaya_name']}";
-
-        // ---------- المراجعة المسبقة (قبل الحضور) ----------
-        $review = ['status' => 'pending', 'note' => null, 'at' => null, 'by' => null, 'correction_note' => null, 'corrected_at' => null];
-        $reviewDoc = null;
-        $reviewAgent = null;
-        $reviewTimeCeil = $this->clampTime($slotStart->copy()->subHours(2), $bookedAt->copy()->addMinutes(30), $this->now->copy()->subMinutes(5));
-
-        $reviewed = in_array($outcome, ['approved', 'needs_correction', 'corrected'], true)
-            || (in_array($outcome, ['ready', 'rejected', 'processing', 'received', 'absent_reverted'], true) && $this->chance(0.55));
-
-        if ($reviewed) {
-            $reviewAgent = $o['reviewAgent'] ?? $this->agentAt($reviewTimeCeil);
-            $day = $bookedAt->copy()->addDays($this->between(0, max(0, (int) $bookedAt->diffInDays($slotStart->copy()->subDay(), false))));
-            $evening = $reviewAgent['late'] && $this->chance(0.10);
-            $reviewAt = $this->clampTime($this->workingMoment($day, $evening), $bookedAt->copy()->addMinutes(30), $reviewTimeCeil);
-            if (isset($o['reviewAt'])) {
-                $reviewAt = $o['reviewAt'];
-            }
-
-            $needsCorrection = in_array($outcome, ['needs_correction', 'corrected'], true);
-
-            if ($needsCorrection) {
-                $note = $o['note'] ?? $this->pick(self::CORRECTION_NOTES);
-                $reviewDoc = $this->pick($kinds)->value;
-
-                if ($outcome === 'corrected') {
-                    $correctedAt = $this->clampTime($reviewAt->copy()->addHours($this->between(2, 30)), $reviewAt->copy()->addHour(), $this->now->copy()->subMinutes(2));
-                    $review = ['status' => 'pending', 'note' => null, 'at' => null, 'by' => null, 'correction_note' => $note, 'corrected_at' => $correctedAt];
-                } else {
-                    $review = ['status' => 'needs_correction', 'note' => $note, 'at' => $reviewAt, 'by' => $reviewAgent['id'], 'correction_note' => null, 'corrected_at' => null];
-                }
-
-                $this->status($id, 'waiting', 'waiting', $reviewAgent['id'], "مراجعة مسبقة: الملف ناقص — {$note}", $reviewAt);
-                $this->act($reviewAt, $reviewAgent['id'], 'correction_requested', 'dossier', $id, null, null, $note, ['receipt_number' => $receipt, 'nin_last4' => $nin4]);
-
-                if ($outcome === 'corrected') {
-                    $label = DocumentKind::from($reviewDoc)->label();
-                    $this->status($id, 'waiting', 'waiting', $citizenId, "استبدال وثائق من طرف المواطن: {$label}", $review['corrected_at']);
-                }
-            } else {
-                $review = ['status' => 'approved', 'note' => null, 'at' => $reviewAt, 'by' => $reviewAgent['id'], 'correction_note' => null, 'corrected_at' => null];
-                $this->status($id, 'waiting', 'waiting', $reviewAgent['id'], 'مراجعة مسبقة: الملف مكتمل', $reviewAt);
-                $this->act($reviewAt, $reviewAgent['id'], 'review_approved', 'dossier', $id, null, null, null, ['receipt_number' => $receipt, 'nin_last4' => $nin4]);
-            }
-        }
 
         // ---------- ما بعد الموعد ----------
         $status = 'waiting';
@@ -494,23 +428,13 @@ class DemoDataBuilder
         $this->dossiers[$id] = [
             'id' => $id, 'citizen_id' => $citizenId, 'receipt_number' => $receipt, 'document_type' => $type, 'reason' => $reason,
             'is_student_priority' => $student ? 1 : 0, 'birth_date' => $citizen['birth_date'], 'birth_place' => null, 'address' => $address,
-            'status' => $status, 'rejection_reason' => $rejection, 'review_status' => $review['status'], 'review_note' => $review['note'],
-            'correction_note' => $review['correction_note'], 'reviewed_at' => $review['at']?->toDateTimeString(), 'reviewed_by' => $review['by'],
+            'status' => $status, 'rejection_reason' => $rejection,
             'created_at' => $createdAt, 'updated_at' => $this->lastTouch($id, $createdAt),
         ];
 
-        foreach ($kinds as $kind) {
-            $corrected = ($outcome === 'corrected' && $kind->value === $reviewDoc) ? $review['corrected_at']?->toDateTimeString() : null;
-            $this->documents[] = [
-                'dossier_id' => $id, 'kind' => $kind->value, 'path' => "demo/dossiers/{$id}/{$kind->value}.pdf",
-                'original_name' => "{$kind->value}.pdf", 'corrected_at' => $corrected,
-                'created_at' => $createdAt, 'updated_at' => $corrected ?? $createdAt,
-            ];
-        }
-
         $apptId = $this->nextAppointmentId++;
         $this->appointments[$apptId] = [
-            'id' => $apptId, 'dossier_id' => $id, 'time_slot_id' => $slotId, 'status' => $apptStatus, 'qr_token' => (string) Str::uuid(),
+            'id' => $apptId, 'dossier_id' => $id, 'kind' => 'deposit', 'time_slot_id' => $slotId, 'status' => $apptStatus, 'qr_token' => (string) Str::uuid(),
             'checked_in_at' => $checkedInAt?->toDateTimeString(), 'checked_in_by' => $checkedInBy, 'excused_at' => null,
             'reminded_24h_at' => $reminded24?->toDateTimeString(), 'reminded_2h_at' => $reminded2?->toDateTimeString(),
             'created_at' => $createdAt, 'updated_at' => $checkedInAt?->toDateTimeString() ?? $createdAt,
@@ -518,6 +442,10 @@ class DemoDataBuilder
 
         if (! in_array($status, ['cancelled'], true)) {
             $this->slotLoad[$slotId]++;
+        }
+
+        if ($status === 'ready') {
+            $this->addPickup($id, $receipt, $nin4, $citizenId, $o['pickup'] ?? null);
         }
         if (in_array($status, ['waiting', 'received', 'processing'], true)) {
             $this->activeNow["{$citizenId}|{$type}"] = true;
@@ -528,6 +456,83 @@ class DemoDataBuilder
         }
 
         return $id;
+    }
+
+    /**
+     * موعد استلام الوثيقة الجاهزة: سُلِّمت، أو موعد قادم، أو فات، أو لم يُحجز بعد.
+     * يُكتب بعد موعد الإيداع حتى تبقى أرقام المواعيد المتوقعة في سجل النشاط صحيحة.
+     */
+    private function addPickup(int $id, string $receipt, string $nin4, int $citizenId, ?string $mode): void
+    {
+        $readyAt = Carbon::parse($this->touch[$id]);
+        if ($readyAt->gt($this->now->copy()->subHours(2))) {
+            return; // جاهزة للتو: لم يحجز المواطن بعد
+        }
+
+        $mode ??= $this->chance(0.62) ? 'delivered' : ($this->chance(0.55) ? 'booked' : 'none');
+        if ($mode === 'none') {
+            return;
+        }
+
+        $bookedAt = $this->clampTime($readyAt->copy()->addHours($this->between(1, 30)), $readyAt->copy()->addMinutes(20), $this->now->copy()->subHour());
+
+        $date = $mode === 'booked'
+            ? $this->dayOffset($this->between(2, 6))
+            : $this->workingDayFrom($bookedAt->copy()->addDays($this->between(1, 5)));
+
+        if (! isset($this->slotsByDate[$date])) {
+            return;
+        }
+
+        $slotId = $this->slotOn($date, $this->between(0, 9));
+        $start = $this->slotStart($slotId);
+        $ended = $this->slotEnd($slotId)->copy()->addMinutes(10)->lt($this->now);
+
+        if ($start->lte($bookedAt)) {
+            return;
+        }
+
+        $apptId = $this->nextAppointmentId++;
+        $apptStatus = 'booked';
+        $checkedInAt = $checkedInBy = null;
+        $this->status($id, 'ready', 'ready', $citizenId, 'حجز موعد استلام الوثيقة', $bookedAt);
+
+        if ($ended && $this->chance(0.9)) {
+            $agent = $this->agentAt($start);
+            $checkedInAt = $start->copy()->addMinutes($this->between(-10, 15));
+            $checkedInBy = $agent['id'];
+            $apptStatus = 'attended';
+
+            $this->status($id, 'ready', 'delivered', $agent['id'], 'تسليم الوثيقة للمواطن', $checkedInAt);
+            $this->act($checkedInAt, $agent['id'], 'document_delivered', 'dossier', $id, 'ready', 'delivered', null, ['appointment_id' => $apptId, 'receipt_number' => $receipt, 'nin_last4' => $nin4]);
+            $this->dossiers[$id]['status'] = 'delivered';
+            $this->dossiers[$id]['updated_at'] = $checkedInAt->toDateTimeString();
+        } elseif ($ended) {
+            $apptStatus = 'missed';
+            $markAt = $this->clampTime($this->slotEnd($slotId)->copy()->addMinutes($this->between(11, 25)), $this->slotEnd($slotId), $this->now);
+            $this->status($id, 'ready', 'ready', null, 'لم يحضر في موعد الاستلام', $markAt);
+        }
+
+        $this->appointments[$apptId] = [
+            'id' => $apptId, 'dossier_id' => $id, 'kind' => 'pickup', 'time_slot_id' => $slotId, 'status' => $apptStatus, 'qr_token' => (string) Str::uuid(),
+            'checked_in_at' => $checkedInAt?->toDateTimeString(), 'checked_in_by' => $checkedInBy, 'excused_at' => null,
+            'reminded_24h_at' => null, 'reminded_2h_at' => null,
+            'created_at' => $bookedAt->toDateTimeString(), 'updated_at' => $checkedInAt?->toDateTimeString() ?? $bookedAt->toDateTimeString(),
+        ];
+
+        if ($apptStatus !== 'missed') {
+            $this->slotLoad[$slotId]++;
+        }
+    }
+
+    private function workingDayFrom(Carbon $day): string
+    {
+        $d = $day->copy()->startOfDay();
+        while (! $this->isWorkingDay($d) || isset($this->closedDays[$d->toDateString()])) {
+            $d->addDay();
+        }
+
+        return $d->toDateString();
     }
 
     private ?string $lastRejection = null;
@@ -636,12 +641,13 @@ class DemoDataBuilder
 
     private function buildScriptedCitizens(): void
     {
-        $first = $this->citizenIds[0];  // رضا عيساني: بطاقة جاهزة + جواز بموعد قادم
-        $second = $this->citizenIds[1]; // سلمى بن يحيى: ملف ناقص بانتظار التصحيح
+        $first = $this->citizenIds[0];  // رضا عيساني: بطاقة جاهزة بموعد استلام قادم + جواز بموعد إيداع قادم
+        $second = $this->citizenIds[1]; // سلمى بن يحيى: جواز جاهز لم يُحجز استلامه بعد + بطاقة بموعد قادم
 
-        $this->createDossier(['citizen' => $first, 'type' => 'identity_card', 'reason' => 'renewal', 'slot' => $this->slotOn($this->dayOffset(-12), 4), 'outcome' => 'ready', 'agent' => $this->agents[2]]);
-        $this->createDossier(['citizen' => $first, 'type' => 'passport', 'reason' => 'first_time', 'slot' => $this->slotOn($this->dayOffset(6), 5), 'outcome' => 'approved']);
-        $this->createDossier(['citizen' => $second, 'type' => 'identity_card', 'reason' => 'first_time', 'slot' => $this->slotOn($this->dayOffset(4), 8), 'outcome' => 'needs_correction', 'note' => 'صورة شهادة الإقامة غير واضحة، أعد رفعها.']);
+        $this->createDossier(['citizen' => $first, 'type' => 'identity_card', 'reason' => 'renewal', 'slot' => $this->slotOn($this->dayOffset(-12), 4), 'outcome' => 'ready', 'agent' => $this->agents[2], 'pickup' => 'booked']);
+        $this->createDossier(['citizen' => $first, 'type' => 'passport', 'reason' => 'first_time', 'slot' => $this->slotOn($this->dayOffset(6), 5), 'outcome' => 'upcoming']);
+        $this->createDossier(['citizen' => $second, 'type' => 'passport', 'reason' => 'renewal', 'slot' => $this->slotOn($this->dayOffset(-15), 3), 'outcome' => 'ready', 'agent' => $this->agents[3], 'pickup' => 'none']);
+        $this->createDossier(['citizen' => $second, 'type' => 'identity_card', 'reason' => 'first_time', 'slot' => $this->slotOn($this->dayOffset(4), 8), 'outcome' => 'upcoming']);
     }
 
     /* ======================================================================
@@ -709,7 +715,7 @@ class DemoDataBuilder
                     }
                 } else {
                     $r = mt_rand(0, 999) / 1000;
-                    $outcome = $r < 0.06 ? 'cancelled' : ($r < 0.36 ? 'pending' : ($r < 0.80 ? 'approved' : ($r < 0.90 ? 'needs_correction' : 'corrected')));
+                    $outcome = $r < 0.06 ? 'cancelled' : 'upcoming';
                     $agent = null;
                 }
 
@@ -854,28 +860,13 @@ class DemoDataBuilder
         $this->act($this->now->copy()->subDays(9)->setTime(10, 0), $admin, 'day_closed', 'closed_day', null, null, null, 'عطلة محلية', ['date' => $reopened, 'cancelled_appointments' => 0]);
         $this->act($this->now->copy()->subDays(8)->setTime(9, 30), $admin, 'day_reopened', 'closed_day', null, null, null, null, ['date' => $reopened]);
 
-        $this->act($this->now->copy()->subDays(15)->setTime(16, 10), $admin, 'documents_purged', null, null, null, null, null, ['older_than_days' => 90, 'dossiers' => 38, 'documents' => 96, 'notifications' => 210]);
+        $this->act($this->now->copy()->subDays(15)->setTime(16, 10), $admin, 'documents_purged', null, null, null, null, null, ['older_than_days' => 90, 'notifications' => 210]);
 
         foreach ([-18, -4] as $off) {
             $this->act($this->now->copy()->addDays($off)->setTime(15, 30), $admin, 'log_exported', null, null, null, null, null, ['scope' => 'summary', 'rows' => count($this->agents) + 1]);
         }
-
-        // المدير يعمل أحيانًا داخل فضاء العون
-        $count = 0;
-        foreach ($this->dossiers as $id => $d) {
-            if ($d['review_status'] === 'pending' && $d['status'] === 'waiting' && $count < 4 && $this->chance(0.1)) {
-                $at = $this->now->copy()->subHours($this->between(2, 40));
-                if ($at->gt(Carbon::parse($d['created_at'])->addHour())) {
-                    $this->dossiers[$id]['review_status'] = 'approved';
-                    $this->dossiers[$id]['reviewed_at'] = $at->toDateTimeString();
-                    $this->dossiers[$id]['reviewed_by'] = $admin;
-                    $this->status($id, 'waiting', 'waiting', $admin, 'مراجعة مسبقة: الملف مكتمل', $at);
-                    $this->act($at, $admin, 'review_approved', 'dossier', $id, null, null, null, ['receipt_number' => $d['receipt_number'], 'nin_last4' => substr((string) $this->users[$d['citizen_id']]['nin'], -4)]);
-                    $count++;
-                }
-            }
-        }
     }
+
 
     /** تاريخ إنشاء حساب المواطن قبل أول حجز له، وقفل تاريخ ميلاده منذ ذلك الحجز */
     private function settleCitizens(): void
@@ -907,7 +898,6 @@ class DemoDataBuilder
                 'closed_date' => $date, 'reason' => $reason, 'created_at' => $this->now->toDateTimeString(), 'updated_at' => $this->now->toDateTimeString(),
             ], array_keys($this->closedDays), $this->closedDays));
             $this->insertChunks('dossiers', array_values($this->dossiers));
-            $this->insertChunks('dossier_documents', $this->documents);
             $this->insertChunks('appointments', array_values($this->appointments));
 
             usort($this->statusLogs, fn ($a, $b) => strcmp($a['created_at'], $b['created_at']));
@@ -923,43 +913,5 @@ class DemoDataBuilder
         foreach (array_chunk($rows, 400) as $chunk) {
             DB::table($table)->insert($chunk);
         }
-    }
-
-    /** ملف PDF عربي صغير لكل نوع وثيقة، يُنسخ لكل ملف (تحت مجلد demo/ فقط) */
-    private function writeDocumentFiles(): void
-    {
-        $templates = [];
-
-        foreach (DocumentKind::cases() as $kind) {
-            $templates[$kind->value] = $this->templatePdf($kind->label());
-        }
-
-        $disk = Storage::disk('local');
-
-        foreach ($this->documents as $doc) {
-            $disk->put($doc['path'], $templates[$doc['kind']]);
-        }
-    }
-
-    private function templatePdf(string $label): string
-    {
-        $defaults = (new \Mpdf\Config\ConfigVariables())->getDefaults();
-        $fonts = (new \Mpdf\Config\FontVariables())->getDefaults();
-        $tmp = storage_path('app/mpdf');
-        @mkdir($tmp, 0777, true);
-
-        $mpdf = new Mpdf([
-            'mode' => 'utf-8', 'format' => 'A5', 'directionality' => 'rtl', 'default_font' => 'cairo', 'tempDir' => $tmp,
-            'fontDir' => array_merge($defaults['fontDir'], [resource_path('fonts')]),
-            'fontdata' => $fonts['fontdata'] + ['cairo' => ['R' => 'Cairo-Regular.ttf', 'B' => 'Cairo-Bold.ttf', 'useOTL' => 0xFF, 'useKashida' => 75]],
-        ]);
-
-        $mpdf->WriteHTML('<div style="text-align:center;padding-top:60px;font-family:cairo">'
-            .'<div style="font-size:11pt;color:#64748b">نسخة تجريبية للعرض</div>'
-            ."<div style=\"font-size:22pt;font-weight:bold;color:#0F6E4C;margin:18px 0\">{$label}</div>"
-            .'<div style="font-size:11pt;color:#334155">هذه الوثيقة وهمية ولا تخص أي شخص حقيقي.</div>'
-            .'</div>');
-
-        return $mpdf->Output('', 'S');
     }
 }

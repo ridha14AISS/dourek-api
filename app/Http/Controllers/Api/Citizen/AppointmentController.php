@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Api\Citizen;
 
 use App\Enums\AppointmentStatus;
-use App\Enums\DossierStatus;
 use App\Events\AppointmentCancelled;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\AppointmentResource;
@@ -43,9 +42,9 @@ class AppointmentController extends Controller
     /**
      * تنفيذ إلغاء الموعد فعليًا عبر طلب POST موقّع فقط (من زر التأكيد أو من زر جرس الإشعارات).
      */
-    public function cancelSigned(Request $request, Appointment $appointment): JsonResponse|Response
+    public function cancelSigned(Request $request, Appointment $appointment, BookingService $booking): JsonResponse|Response
     {
-        $cancelled = DB::transaction(function () use ($appointment) {
+        $cancelled = DB::transaction(function () use ($appointment, $booking) {
             $appt = Appointment::whereKey($appointment->id)
                 ->lockForUpdate()
                 ->with(['dossier.citizen', 'timeSlot'])
@@ -64,11 +63,7 @@ class AppointmentController extends Controller
             }
 
             $appt->update(['status' => AppointmentStatus::Cancelled]);
-            $appt->dossier->changeStatus(
-                DossierStatus::Cancelled,
-                $appt->dossier->citizen,
-                'إلغاء من المواطن عبر رابط التذكير'
-            );
+            $booking->afterCancellation($appt, $appt->dossier->citizen, 'إلغاء من المواطن عبر رابط التذكير');
 
             return $appt->refresh()->load(['dossier.citizen', 'timeSlot']);
         });

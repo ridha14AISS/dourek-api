@@ -19,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 class AppointmentController extends Controller
 {
-    /** EF08: مواعيد اليوم مرتبة حسب الساعة */
+    /** EF08: مواعيد اليوم (إيداع واستلام) مرتبة حسب الساعة */
     public function index(Request $request): AnonymousResourceCollection
     {
         $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
@@ -33,13 +33,17 @@ class AppointmentController extends Controller
             ->where('time_slots.slot_date', $date)
             ->orderBy('time_slots.start_time')
             ->orderByDesc('dossiers.is_student_priority')
-            ->with(['dossier.citizen', 'dossier.documents', 'timeSlot'])
+            ->with(['dossier.citizen', 'timeSlot'])
             ->get();
 
         return AppointmentResource::collection($appointments);
     }
 
-    /** EF09: مسح رمز QR وتسجيل الحضور */
+    /**
+     * EF09: مسح رمز QR وتسجيل الحضور.
+     * موعد إيداع: يُستقبَل الملف (تم الاستقبال) بعد فحص الوثائق الورقية عند الشباك.
+     * موعد استلام: تُسلَّم الوثيقة الجاهزة للمواطن (تم التسليم).
+     */
     public function checkIn(Request $request, ActivityLogger $activity): AppointmentResource
     {
         $data = $request->validate([
@@ -68,13 +72,19 @@ class AppointmentController extends Controller
                 $this->fail('هذا الموعد ليس لهذا اليوم.');
             }
 
+            if ($appointment->isPickup() && $appointment->dossier->status !== DossierStatus::Ready) {
+                $this->fail('الوثيقة ليست في حالة «جاهز للاستلام».');
+            }
+
             $appointment->update([
                 'status'        => AppointmentStatus::Attended,
                 'checked_in_at' => now(),
                 'checked_in_by' => $agent->id,
             ]);
 
-            $appointment->dossier->changeStatus(DossierStatus::Received, $agent, 'مسح رمز QR');
+            $appointment->isPickup()
+                ? $appointment->dossier->changeStatus(DossierStatus::Delivered, $agent, 'تسليم الوثيقة للمواطن')
+                : $appointment->dossier->changeStatus(DossierStatus::Received, $agent, 'مسح رمز QR');
 
             return $appointment->refresh()->load(['dossier.citizen', 'timeSlot']);
         });
@@ -104,10 +114,11 @@ class AppointmentController extends Controller
 
             $dossier = $appt->dossier()
                 ->lockForUpdate()
-                ->with(['citizen', 'documents'])
+                ->with('citizen')
                 ->firstOrFail();
 
-            if ($appt->status !== AppointmentStatus::Missed || $dossier->status !== DossierStatus::Absent) {
+            // خاص بمواعيد الإيداع: فوات موعد الاستلام لا يغيّر حالة الملف ولا يُعاقَب عليه
+            if ($appt->isPickup() || $appt->status !== AppointmentStatus::Missed || $dossier->status !== DossierStatus::Absent) {
                 throw ValidationException::withMessages([
                     'appointment' => ['الموعد أو الملف ليس في حالة غياب.'],
                 ]);
@@ -147,7 +158,7 @@ class AppointmentController extends Controller
                 'note'        => "إلغاء الغياب ({$data['mode']}): {$data['reason']}",
             ]);
 
-            return $dossier->refresh()->load(['citizen', 'documents', 'appointment.timeSlot']);
+            return $dossier->refresh()->load(['citizen', 'appointment.timeSlot', 'pickupAppointment.timeSlot']);
         });
 
         return DossierResource::make($dossier);

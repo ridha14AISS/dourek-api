@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\ActivityAction;
 use App\Enums\AppointmentStatus;
-use App\Enums\DossierStatus;
 use App\Models\Appointment;
 use App\Models\ClosedDay;
 use App\Models\TimeSlot;
@@ -21,6 +20,8 @@ class DayClosureService
     /**
      * @return array{closed_day: ClosedDay, cancelled: int}
      */
+    public function __construct(private BookingService $booking) {}
+
     public function close(Carbon $date, ?string $reason, bool $cancelAppointments, User $admin): array
     {
         $day = $date->toDateString();
@@ -54,7 +55,8 @@ class DayClosureService
 
             foreach ($booked as $appointment) {
                 $appointment->update(['status' => AppointmentStatus::Cancelled]);
-                $appointment->dossier->changeStatus(DossierStatus::Cancelled, $admin, $note);
+                // إيداع: يُلغى الطلب. استلام: تبقى الوثيقة جاهزة ويحجز المواطن موعدًا آخر
+                $this->booking->afterCancellation($appointment, $admin, $note);
             }
 
             return ['closed_day' => $closedDay, 'booked' => $booked];

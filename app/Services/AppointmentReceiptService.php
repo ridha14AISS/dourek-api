@@ -31,6 +31,11 @@ class AppointmentReceiptService
             'endTime'       => substr($slot->end_time, 0, 5),
             'qrToken'       => $appointment->qr_token,
             'issuedAt'      => now()->format('Y-m-d H:i'),
+            'isPickup'      => $appointment->isPickup(),
+            'requiredDocuments' => array_map(
+                fn ($kind) => $kind->label(),
+                DocumentRequirements::for($dossier->document_type, $dossier->reason, (bool) $dossier->is_student_priority)
+            ),
         ])->render();
 
         $tempDir = storage_path('app/mpdf');
@@ -61,7 +66,7 @@ class AppointmentReceiptService
             'tempDir'        => $tempDir,
         ]);
 
-        $mpdf->SetTitle('وصل موعد - ' . $dossier->receipt_number);
+        $mpdf->SetTitle(($appointment->isPickup() ? 'وصل موعد استلام - ' : 'وصل موعد - ') . $dossier->receipt_number);
         $mpdf->WriteHTML($html);
 
         return $mpdf->Output('', Destination::STRING_RETURN);

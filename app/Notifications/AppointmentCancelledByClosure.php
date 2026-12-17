@@ -29,15 +29,19 @@ class AppointmentCancelledByClosure extends Notification
         $type = $dossier->document_type;
         $type = $type instanceof DocumentType ? $type : DocumentType::from($type);
 
+        $pickup = $this->appointment->isPickup();
+
         return [
             'type'           => 'appointment_cancelled',
-            'title'          => 'تم إلغاء موعدك',
-            'message'        => "أُلغي موعدك بتاريخ {$date} الساعة {$time} بسبب إغلاق اليوم{$reason}. يمكنك حجز موعد جديد في أي وقت.",
+            'title'          => $pickup ? 'تم إلغاء موعد الاستلام' : 'تم إلغاء موعدك',
+            'message'        => $pickup
+                ? "أُلغي موعد استلام وثيقتك بتاريخ {$date} الساعة {$time} بسبب إغلاق اليوم{$reason}. وثيقتك ما زالت جاهزة، احجز موعد استلام آخر."
+                : "أُلغي موعدك بتاريخ {$date} الساعة {$time} بسبب إغلاق اليوم{$reason}. يمكنك حجز موعد جديد في أي وقت.",
             'dossier_id'     => $dossier->id,
             'appointment_id' => $this->appointment->id,
             'receipt_number' => $dossier->receipt_number,
             'document_type'  => $type->value,
-            'action'         => 'rebook',
+            'action'         => $pickup ? 'book_pickup' : 'rebook',
         ];
     }
 }

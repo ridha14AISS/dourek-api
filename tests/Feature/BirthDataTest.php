@@ -6,7 +6,6 @@ use App\Enums\UserRole;
 use App\Models\TimeSlot;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -44,10 +43,6 @@ class BirthDataTest extends TestCase
             'document_type' => 'identity_card',
             'reason'        => 'first_time',
             'time_slot_id'  => $slot->id,
-            'documents'     => [
-                'birth_certificate'     => UploadedFile::fake()->create('b.pdf', 50, 'application/pdf'),
-                'residence_certificate' => UploadedFile::fake()->create('r.pdf', 50, 'application/pdf'),
-            ],
         ];
     }
 
@@ -57,6 +52,7 @@ class BirthDataTest extends TestCase
             'nin'                   => '123456789012345678',
             'first_name'            => 'رضا',
             'last_name'             => 'عيساني',
+            'phone'                 => '0661234567',
             'password'              => 'Secret@123',
             'password_confirmation' => 'Secret@123',
         ];

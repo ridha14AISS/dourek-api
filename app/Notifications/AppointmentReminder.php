@@ -38,11 +38,16 @@ class AppointmentReminder extends Notification
 
         $windowLabel = $this->window === '2h' ? 'بعد حوالي ساعتين' : 'غدًا (خلال 24 ساعة)';
 
+        $message = $this->appointment->isPickup()
+            ? "تذكير: لديك موعد لاستلام {$type->label()} بتاريخ {$date} على الساعة {$time}. أحضر بطاقة تعريفك ووصل الموعد. إن تعذّر حضورك يمكنك إلغاؤه بضغطة واحدة."
+            : "تذكير: لديك موعد لـ {$type->label()} بتاريخ {$date} على الساعة {$time}. لا تنسَ إحضار الوثائق المطلوبة. إن تعذّر حضورك يمكنك إلغاؤه بضغطة واحدة ليُتاح لغيرك.";
+
         return [
             'type'           => 'appointment_reminder',
             'window'         => $this->window,
             'title'          => "تذكير بموعدك ({$windowLabel})",
-            'message'        => "تذكير: لديك موعد لـ {$type->label()} بتاريخ {$date} على الساعة {$time}. إن تعذّر حضورك يمكنك إلغاؤه بضغطة واحدة ليُتاح لغيرك.",
+            'message'        => $message,
+            'kind'           => $this->appointment->kind->value,
             'dossier_id'     => $dossier->id,
             'appointment_id' => $this->appointment->id,
             'receipt_number' => $dossier->receipt_number,

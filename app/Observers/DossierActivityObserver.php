@@ -4,14 +4,13 @@ namespace App\Observers;
 
 use App\Enums\ActivityAction;
 use App\Enums\DossierStatus;
-use App\Enums\ReviewStatus;
 use App\Models\Dossier;
 use App\Services\ActivityLogger;
 
 /**
  * يحوّل تغيّرات الملف إلى أسطر في سجل النشاط، من مكان واحد.
  *
- * - الحضور وإلغاء الغياب يُسجَّلان من AppointmentActivityObserver (فلا تُكرَّر هنا حالة «تم الاستقبال»).
+ * - الحضور وإلغاء الغياب والتسليم تُسجَّل من AppointmentActivityObserver (فلا تُكرَّر هنا «تم الاستقبال» و«تم التسليم»).
  * - الإلغاء بسبب إغلاق يوم يُسجَّل كسطر واحد «إغلاق يوم» (ClosedDayActivityObserver) لا سطرًا لكل ملف.
  * - أعمال المواطن يتجاهلها ActivityLogger لأن الفاعل ليس عونًا ولا مديرًا ولا النظام.
  */
@@ -21,14 +20,6 @@ class DossierActivityObserver
 
     public function updated(Dossier $dossier): void
     {
-        if ($dossier->wasChanged('review_status')) {
-            $this->reviewChanged($dossier);
-        } elseif ($dossier->wasChanged('review_note')
-            && $dossier->review_status === ReviewStatus::NeedsCorrection
-            && filled($dossier->review_note)) {
-            $this->logger->log(ActivityAction::CorrectionNoteEdited, $dossier, ['note' => $dossier->review_note]);
-        }
-
         if ($dossier->wasChanged('status')) {
             $this->statusChanged($dossier);
         }
@@ -43,15 +34,6 @@ class DossierActivityObserver
                 ],
             ]);
         }
-    }
-
-    private function reviewChanged(Dossier $dossier): void
-    {
-        match ($dossier->review_status) {
-            ReviewStatus::Approved        => $this->logger->log(ActivityAction::ReviewApproved, $dossier),
-            ReviewStatus::NeedsCorrection => $this->logger->log(ActivityAction::CorrectionRequested, $dossier, ['note' => $dossier->review_note]),
-            default                       => null, // العودة إلى «بانتظار المراجعة» تأتي من تصحيح المواطن
-        };
     }
 
     private function statusChanged(Dossier $dossier): void

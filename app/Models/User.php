@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
 use App\Enums\UserRole;
 use Carbon\Carbon;
@@ -77,6 +78,7 @@ class User extends Authenticatable
 
     /**
      * يتحقق مما إذا كان المواطن محظورًا مؤقتًا من الحجز بسبب تكرار الغياب غير المعذور.
+     * تُحتسب مواعيد الإيداع فقط: فوات موعد الاستلام لا يُعاقَب عليه (الوثيقة تبقى بانتظاره).
      */
     public function bookingBlockedUntil(): ?Carbon
     {
@@ -89,6 +91,7 @@ class User extends Authenticatable
         $missed = $this->appointments()
             ->select('appointments.*')
             ->join('time_slots', 'time_slots.id', '=', 'appointments.time_slot_id')
+            ->where('appointments.kind', AppointmentKind::Deposit->value)
             ->where('appointments.status', AppointmentStatus::Missed->value)
             ->whereNull('appointments.excused_at')
             ->where('time_slots.ends_at', '>=', now()->subMonths((int) $cfg['window_months']))

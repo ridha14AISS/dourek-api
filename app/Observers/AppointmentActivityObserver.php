@@ -9,7 +9,7 @@ use App\Models\Appointment;
 use App\Services\ActivityLogger;
 
 /**
- * الحضور وإلغاء الغياب والتذكيرات.
+ * الحضور (إيداع الملف أو تسليم الوثيقة) وإلغاء الغياب والتذكيرات.
  * موضوع السطر هو الملف (ليُحسب تغيّر حالته في مكان واحد)، ورقم الموعد في meta.
  */
 class AppointmentActivityObserver
@@ -43,6 +43,16 @@ class AppointmentActivityObserver
         $previous = $appointment->getOriginal('status');
         $previous = $previous instanceof AppointmentStatus ? $previous : AppointmentStatus::tryFrom((string) $previous);
         $dossier  = $appointment->dossier;
+
+        if ($appointment->isPickup()) {
+            $this->logger->log(ActivityAction::DocumentDelivered, $dossier, [
+                'old_status' => DossierStatus::Ready->value,
+                'new_status' => DossierStatus::Delivered->value,
+                'meta'       => ['appointment_id' => $appointment->id],
+            ]);
+
+            return;
+        }
 
         if ($previous === AppointmentStatus::Missed) {
             // خطأ في الوسم: المواطن حضر فعلًا

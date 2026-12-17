@@ -189,7 +189,7 @@
                 <tr>
                     <td style="vertical-align: middle;">
                         <div class="republic">الجمهورية الجزائرية الديمقراطية الشعبية</div>
-                        <div class="brand-title">وصل موعد بيومتري</div>
+                        <div class="brand-title">{{ $isPickup ? 'وصل موعد استلام وثيقة' : 'وصل موعد بيومتري' }}</div>
                         <div class="brand-subtitle">دورك · مصلحة الوثائق البيومترية بالبلدية</div>
                     </td>
                     <td style="width: 56px; text-align: left; vertical-align: middle;">
@@ -237,7 +237,7 @@
                 </tr>
             </table>
 
-            <div class="section-title">موعد الحضور</div>
+            <div class="section-title">{{ $isPickup ? 'موعد استلام الوثيقة' : 'موعد إيداع الملف' }}</div>
             <div class="appointment-box">
                 <table class="appointment-table">
                     <tr>
@@ -262,7 +262,12 @@
 
             <div class="instructions">
                 <strong>توجيهات هامة:</strong>
-                احضر في الموعد المحدد ومعك هذا الوصل (مطبوعًا أو على الهاتف) والوثائق الأصلية التي رفعتها.
+                @if($isPickup)
+                    احضر في الموعد المحدد ومعك هذا الوصل (مطبوعًا أو على الهاتف) وبطاقة تعريفك لاستلام وثيقتك.
+                @else
+                    احضر في الموعد المحدد ومعك هذا الوصل (مطبوعًا أو على الهاتف) والوثائق التالية:
+                    {{ implode('، ', $requiredDocuments) }}.
+                @endif
                 يمكنك إلغاء الموعد أو تأجيله قبل 24 ساعة على الأقل من بدايته.
             </div>
         </div>

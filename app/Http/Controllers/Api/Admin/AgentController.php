@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
-use App\Models\Dossier;
 use App\Models\DossierStatusLog;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
@@ -33,11 +32,12 @@ class AgentController extends Controller
             'first_name' => ['required', 'string', 'max:100'],
             'last_name'  => ['required', 'string', 'max:100'],
             'email'      => ['required', 'email', 'max:255', 'unique:users,email'],
-            'phone'      => ['nullable', 'regex:/^0[5-7][0-9]{8}$/'],
+            'phone'      => ['nullable', 'regex:/^0[5-7][0-9]{8}$/', 'unique:users,phone'],
             'password'   => ['required', 'string', 'min:8'],
         ], [
             'email.unique' => 'هذا البريد مستعمل مسبقًا.',
             'phone.regex'  => 'رقم الهاتف غير صالح.',
+            'phone.unique' => 'رقم الهاتف هذا مسجّل في حساب آخر.',
         ]);
 
         $agent = new User($data);
@@ -87,7 +87,7 @@ class AgentController extends Controller
     /**
      * حذف حساب عون مجمَّد نهائيًا.
      * لا يُحذف عون له أثر عمل (استقبال أو تغيير حالة أو مراجعة)، لأن الحذف يجعل الأعمدة changed_by
-     * وchecked_in_by وreviewed_by فارغة فيضيع من تصرّف في كل ملف، وهذا أثر تدقيق يهم الإدارة.
+     * وchecked_in_by فارغة فيضيع من تصرّف في كل ملف، وهذا أثر تدقيق يهم الإدارة.
      * يبقى التجميد هو الخيار لمن عمل في النظام.
      */
     public function destroy(User $agent): JsonResponse
@@ -101,12 +101,11 @@ class AgentController extends Controller
         }
 
         $hasHistory = Appointment::where('checked_in_by', $agent->id)->exists()
-            || DossierStatusLog::where('changed_by', $agent->id)->exists()
-            || Dossier::where('reviewed_by', $agent->id)->exists();
+            || DossierStatusLog::where('changed_by', $agent->id)->exists();
 
         if ($hasHistory) {
             throw ValidationException::withMessages([
-                'agent' => ['لا يمكن حذف عون له أثر عمل في الملفات (استقبال أو مراجعة أو تغيير حالة) حفاظًا على سجل التدقيق. اكتفِ بالتجميد.'],
+                'agent' => ['لا يمكن حذف عون له أثر عمل في الملفات (استقبال أو تسليم أو تغيير حالة) حفاظًا على سجل التدقيق. اكتفِ بالتجميد.'],
             ]);
         }
 

@@ -4,11 +4,10 @@ namespace App\Http\Requests;
 
 use App\Enums\DocumentType;
 use App\Enums\RequestReason;
-use App\Services\DocumentRequirements;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
+/** طلب وثيقة وحجز موعد الإيداع. الوثائق لا تُرفع: تُحضَر يوم الموعد. */
 class StoreDossierRequest extends FormRequest
 {
     public function authorize(): bool
@@ -23,33 +22,6 @@ class StoreDossierRequest extends FormRequest
             'reason'        => ['required', Rule::enum(RequestReason::class)],
             'is_student'    => ['nullable', 'boolean'],
             'time_slot_id'  => ['required', 'integer', 'exists:time_slots,id'],
-            'documents'     => ['required', 'array'],
-            'documents.*'   => ['file', 'mimes:pdf,jpg,jpeg,png', 'max:4096'],
-        ];
-    }
-
-    public function after(): array
-    {
-        return [
-            function (Validator $validator) {
-                $type   = DocumentType::tryFrom((string) $this->input('document_type'));
-                $reason = RequestReason::tryFrom((string) $this->input('reason'));
-
-                if (! $type || ! $reason) {
-                    return;
-                }
-
-                $student = $this->boolean('is_student') && DocumentRequirements::studentEligible($type, $reason);
-
-                foreach (DocumentRequirements::for($type, $reason, $student) as $kind) {
-                    if (! $this->hasFile("documents.{$kind->value}")) {
-                        $validator->errors()->add(
-                            "documents.{$kind->value}",
-                            'الوثيقة مطلوبة: ' . $kind->label()
-                        );
-                    }
-                }
-            },
         ];
     }
 }

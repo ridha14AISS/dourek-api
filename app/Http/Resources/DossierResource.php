@@ -2,6 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\AppointmentStatus;
+use App\Enums\DossierStatus;
+use App\Services\DocumentRequirements;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -17,12 +20,6 @@ class DossierResource extends JsonResource
             'is_student_priority' => (bool) $this->is_student_priority,
             'status'              => ['value' => $this->status->value, 'label' => $this->status->label()],
             'rejection_reason'    => $this->rejection_reason,
-            'review'              => [
-                'value'       => $this->review_status->value,
-                'label'       => $this->review_status->label(),
-                'note'        => $this->review_note,
-                'reviewed_at' => $this->reviewed_at?->toIso8601String(),
-            ],
             'birth_date'          => $this->birth_date->toDateString(),
             'birth_place'         => $this->birth_place,
             'address'             => $this->address,
@@ -32,31 +29,11 @@ class DossierResource extends JsonResource
                 'last_name'  => $this->citizen->last_name,
                 'nin'        => $this->citizen->nin,
             ]),
-            'documents'           => $this->whenLoaded('documents', fn () => $this->documents->map(fn ($d) => [
-                'id'            => $d->id,
-                'kind'          => $d->kind->value,
-                'label'         => $d->kind->label(),
-                'original_name' => $d->original_name,
-                'corrected_at'  => $d->corrected_at?->toIso8601String(),
-            ])),
-            // ما صحّحه المواطن بعد إخطاره، ليراه العون عند المراجعة
-            'correction'          => $this->whenLoaded('documents', function () {
-                $corrected = $this->documents->filter(fn ($d) => $d->corrected_at !== null);
-
-                if ($corrected->isEmpty()) {
-                    return null;
-                }
-
-                return [
-                    'note'         => $this->correction_note,
-                    'corrected_at' => $corrected->max('corrected_at')->toIso8601String(),
-                    'documents'    => $corrected->map(fn ($d) => [
-                        'id'    => $d->id,
-                        'kind'  => $d->kind->value,
-                        'label' => $d->kind->label(),
-                    ])->values(),
-                ];
-            }),
+            // الوثائق التي يُحضرها المواطن يوم موعد الإيداع (لا تُرفع)، وقائمة تحقق العون عند الشباك
+            'required_documents'  => array_map(fn ($kind) => [
+                'kind'  => $kind->value,
+                'label' => $kind->label(),
+            ], DocumentRequirements::for($this->document_type, $this->reason, (bool) $this->is_student_priority)),
             // الخط الزمني لحالات الملف (للمواطن): متى دخل كل حالة
             'timeline'            => $this->whenLoaded('logs', function () {
                 $steps = ['waiting' => $this->created_at];
@@ -72,6 +49,13 @@ class DossierResource extends JsonResource
                 ])->values();
             }),
             'appointment'         => AppointmentResource::make($this->whenLoaded('appointment')),
+            'pickup_appointment'  => AppointmentResource::make($this->whenLoaded('pickupAppointment')),
+            // يحجز المواطن موعد الاستلام حين تكون الوثيقة جاهزة ولا موعد استلام محجوزًا لها
+            'can_book_pickup'     => $this->when(
+                $this->relationLoaded('pickupAppointment'),
+                fn () => $this->status === DossierStatus::Ready
+                    && $this->pickupAppointment?->status !== AppointmentStatus::Booked
+            ),
         ];
     }
 }

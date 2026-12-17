@@ -25,6 +25,19 @@ class AppointmentMissed extends Notification
         $type = $dossier->document_type;
         $type = $type instanceof DocumentType ? $type : DocumentType::from($type);
 
+        if ($this->appointment->isPickup()) {
+            return [
+                'type'           => 'pickup_missed',
+                'title'          => 'فاتك موعد الاستلام',
+                'message'        => "لم تحضر لاستلام {$type->label()} بتاريخ {$date} الساعة {$time}. وثيقتك ما زالت جاهزة، احجز موعدًا آخر لاستلامها.",
+                'dossier_id'     => $dossier->id,
+                'appointment_id' => $this->appointment->id,
+                'receipt_number' => $dossier->receipt_number,
+                'document_type'  => $type->value,
+                'action'         => 'book_pickup',
+            ];
+        }
+
         return [
             'type'           => 'appointment_missed',
             'title'          => 'فاتك موعدك',

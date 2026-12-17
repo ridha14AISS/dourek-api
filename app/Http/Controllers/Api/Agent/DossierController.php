@@ -6,30 +6,22 @@ use App\Enums\DossierStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\DossierResource;
 use App\Models\Dossier;
-use App\Models\DossierDocument;
+use App\Notifications\DossierStatusChanged;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Throwable;
 
 class DossierController extends Controller
 {
-    /** EF10: عرض الملف ووثائقه */
+    /** EF10: عرض الملف ومواعيده */
     public function show(Dossier $dossier): DossierResource
     {
         return DossierResource::make(
-            $dossier->load(['citizen', 'documents', 'appointment.timeSlot'])
+            $dossier->load(['citizen', 'appointment.timeSlot', 'pickupAppointment.timeSlot'])
         );
     }
 
-    /** الوثائق محمية: لا تُخدَّم إلا بعد تسجيل دخول عون أو مدير */
-    public function document(DossierDocument $document): StreamedResponse
-    {
-        return Storage::disk('local')->response($document->path, $document->original_name);
-    }
-
-    /** EF11: تغيير الحالة، والسبب إجباري عند الرفض */
     /** تصحيح تاريخ ميلاد المواطن (مقفل أمامه بعد أول حجز): يُحدَّث على حسابه وعلى هذا الملف */
     public function updateCitizenBirth(Request $request, Dossier $dossier): DossierResource
     {
@@ -59,9 +51,10 @@ class DossierController extends Controller
             ]);
         });
 
-        return DossierResource::make($dossier->fresh()->load(['citizen', 'documents', 'appointment.timeSlot']));
+        return DossierResource::make($dossier->fresh()->load(['citizen', 'appointment.timeSlot', 'pickupAppointment.timeSlot']));
     }
 
+    /** EF11: تغيير الحالة، والسبب إجباري عند الرفض */
     public function updateStatus(Request $request, Dossier $dossier): DossierResource
     {
         $data = $request->validate([
@@ -81,12 +74,23 @@ class DossierController extends Controller
             ]);
         }
 
+        $from = $dossier->status;
+
         $dossier->changeStatus(
             $to,
             $request->user(),
             $to === DossierStatus::Rejected ? $data['rejection_reason'] : null
         );
 
-        return DossierResource::make($dossier->load(['citizen', 'documents', 'appointment.timeSlot']));
+        // «جاهز» يدعو المواطن إلى حجز موعد الاستلام، و«مرفوض» يخبره بالسبب
+        if (in_array($to, [DossierStatus::Ready, DossierStatus::Rejected], true)) {
+            try {
+                $dossier->citizen?->notify(new DossierStatusChanged($dossier, $from, $to, $dossier->rejection_reason));
+            } catch (Throwable $e) {
+                report($e); // تعثّر الإشعار لا يُلغي تغيير الحالة
+            }
+        }
+
+        return DossierResource::make($dossier->load(['citizen', 'appointment.timeSlot', 'pickupAppointment.timeSlot']));
     }
 }

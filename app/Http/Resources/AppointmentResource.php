@@ -11,6 +11,7 @@ class AppointmentResource extends JsonResource
     {
         return [
             'id'         => $this->id,
+            'kind'       => ['value' => $this->kind->value, 'label' => $this->kind->label()],
             'status'     => ['value' => $this->status->value, 'label' => $this->status->label()],
             'qr_token'   => $this->qr_token,
             'date'       => $this->timeSlot->slot_date->toDateString(),

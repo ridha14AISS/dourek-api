@@ -8,6 +8,7 @@ enum DossierStatus: string
     case Received   = 'received';    // تم الاستقبال
     case Processing = 'processing';  // قيد الإنجاز
     case Ready      = 'ready';       // جاهز للاستلام
+    case Delivered  = 'delivered';   // تم التسليم (استلمها المواطن في موعد الاستلام)
     case Rejected   = 'rejected';    // مرفوض
     case Absent     = 'absent';      // غائب
     case Cancelled  = 'cancelled';   // ملغى
@@ -19,6 +20,7 @@ enum DossierStatus: string
             self::Received   => 'تم الاستقبال',
             self::Processing => 'قيد الإنجاز',
             self::Ready      => 'جاهز للاستلام',
+            self::Delivered  => 'تم التسليم',
             self::Rejected   => 'مرفوض',
             self::Absent     => 'غائب',
             self::Cancelled  => 'ملغى',

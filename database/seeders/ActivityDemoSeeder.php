@@ -59,13 +59,6 @@ class ActivityDemoSeeder extends Seeder
                     $hour = $late && mt_rand(1, 12) === 1 ? mt_rand(19, 21) : mt_rand(8, 15);
                     $at   = $day->copy()->setTime($hour, mt_rand(0, 59));
 
-                    // مراجعة مسبقة
-                    if (mt_rand(1, 100) <= 22) {
-                        $this->row($agent, ActivityAction::CorrectionRequested, $at, $receipt, $ref, null, null, 'شهادة الإقامة غير مقروءة.');
-                    } else {
-                        $this->row($agent, ActivityAction::ReviewApproved, $at, $receipt, $ref);
-                    }
-
                     // حضور ثم معالجة ثم قرار
                     if (mt_rand(1, 100) <= 75) {
                         $this->row($agent, ActivityAction::CheckedIn, $at->copy()->addMinutes(20), $receipt, $ref + ['method' => mt_rand(1, 6) === 1 ? 'manual' : 'scan'], 'waiting', 'received');
@@ -75,6 +68,12 @@ class ActivityDemoSeeder extends Seeder
                             $this->row($agent, ActivityAction::DossierRejected, $at->copy()->addMinutes(40), $receipt, $ref, 'processing', 'rejected', 'الصورة لا تطابق المواصفات المطلوبة.');
                         } else {
                             $this->row($agent, ActivityAction::DossierReady, $at->copy()->addMinutes(40), $receipt, $ref, 'processing', 'ready');
+
+                            // تسليم الوثيقة في موعد الاستلام بعد أيام
+                            $deliveredAt = $at->copy()->addDays(mt_rand(2, 5))->setTime(mt_rand(8, 14), mt_rand(0, 59));
+                            if (mt_rand(1, 100) <= 70 && $deliveredAt->lt(now())) {
+                                $this->row($agent, ActivityAction::DocumentDelivered, $deliveredAt, $receipt, $ref, 'ready', 'delivered');
+                            }
                         }
                     }
                 }
@@ -93,7 +92,7 @@ class ActivityDemoSeeder extends Seeder
         if ($admin) {
             $this->row($admin, ActivityAction::DayClosed, now()->subDays(2)->setTime(9, 5), null, ['date' => today()->addDays(5)->toDateString(), 'cancelled_appointments' => 3], null, null, 'عطلة رسمية', 'closed_day');
             $this->row($admin, ActivityAction::AgentPasswordReset, now()->subDay()->setTime(10, 30), $agent->id, ['subject_name' => $agent->full_name], null, null, null, 'user');
-            $this->row($admin, ActivityAction::ReviewApproved, now()->subDay()->setTime(11, 0), 2, ['receipt_number' => 'DRK-DEMO-000002', 'nin_last4' => '1020']);
+            $this->row($admin, ActivityAction::DocumentDelivered, now()->subDay()->setTime(11, 0), 2, ['receipt_number' => 'DRK-DEMO-000002', 'nin_last4' => '1020'], 'ready', 'delivered');
         }
 
         foreach (range(1, 6) as $i) {

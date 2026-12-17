@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\ActivityAction;
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
 use App\Events\StaffActionPerformed;
 use App\Http\Controllers\Controller;
@@ -44,6 +45,7 @@ class SlotController extends Controller
                     $q->whereIn('status', AppointmentStatus::occupyingValues()),
                 'appointments as student_booked_count' => fn ($q) =>
                     $q->whereIn('status', AppointmentStatus::occupyingValues())
+                        ->where('kind', AppointmentKind::Deposit->value) // مواعيد الاستلام خارج حصة التلاميذ
                         ->whereHas('dossier', fn ($d) => $d->where('is_student_priority', true)),
             ])
             ->orderBy('slot_date')

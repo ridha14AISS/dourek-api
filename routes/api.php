@@ -10,11 +10,9 @@ use App\Http\Controllers\Api\Admin\StatsController as AdminStatsController;
 use App\Http\Controllers\Api\Agent\AppointmentController as AgentAppointmentController;
 use App\Http\Controllers\Api\Agent\DossierController as AgentDossierController;
 use App\Http\Controllers\Api\Agent\MyActivityController as AgentMyActivityController;
-use App\Http\Controllers\Api\Agent\ReviewController as AgentReviewController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\Citizen\AppointmentController as CitizenAppointmentController;
 use App\Http\Controllers\Api\Citizen\DossierController as CitizenDossierController;
-use App\Http\Controllers\Api\Citizen\DossierDocumentController as CitizenDossierDocumentController;
 use App\Http\Controllers\Api\Citizen\NotificationController as CitizenNotificationController;
 use App\Http\Controllers\Api\Citizen\ProfileController as CitizenProfileController;
 use App\Http\Controllers\Api\Citizen\SlotController;
@@ -53,7 +51,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/dossiers', [CitizenDossierController::class, 'store']);
         Route::get('/dossiers/{dossier}', [CitizenDossierController::class, 'show']);
         Route::delete('/dossiers/{dossier}', [CitizenDossierController::class, 'destroy']);
-        Route::post('/dossiers/{dossier}/documents', [CitizenDossierDocumentController::class, 'update']);
+        Route::post('/dossiers/{dossier}/pickup', [CitizenDossierController::class, 'bookPickup']);
         Route::post('/appointments/{appointment}/cancel', [CitizenAppointmentController::class, 'cancel']);
         Route::post('/appointments/{appointment}/reschedule', [CitizenAppointmentController::class, 'reschedule']);
         Route::get('/appointments/{appointment}/receipt', CitizenReceiptController::class);
@@ -73,11 +71,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/check-in', [AgentAppointmentController::class, 'checkIn']);
         Route::post('/appointments/{appointment}/revert-absence', [AgentAppointmentController::class, 'revertAbsence']);
         Route::get('/dossiers/{dossier}', [AgentDossierController::class, 'show']);
-        Route::get('/documents/{document}', [AgentDossierController::class, 'document']);
         Route::patch('/dossiers/{dossier}/status', [AgentDossierController::class, 'updateStatus']);
         Route::patch('/dossiers/{dossier}/citizen-birth', [AgentDossierController::class, 'updateCitizenBirth']);
-        Route::get('/review-queue', [AgentReviewController::class, 'queue']);
-        Route::post('/dossiers/{dossier}/review', [AgentReviewController::class, 'store']);
 
         // «نشاطي»: سجل المستخدم الحالي فقط، قراءة فقط
         Route::get('/activity', AgentMyActivityController::class);

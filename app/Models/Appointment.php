@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ class Appointment extends Model
 {
     protected $fillable = [
         'dossier_id',
+        'kind',
         'time_slot_id',
         'status',
         'qr_token',
@@ -22,9 +24,12 @@ class Appointment extends Model
         'reminded_2h_at',
     ];
 
+    protected $attributes = ['kind' => 'deposit'];
+
     protected function casts(): array
     {
         return [
+            'kind'            => AppointmentKind::class,
             'status'          => AppointmentStatus::class,
             'checked_in_at'   => 'datetime',
             'excused_at'      => 'datetime',
@@ -58,6 +63,11 @@ class Appointment extends Model
             'dossier_id', // appointments.dossier_id
             'citizen_id'  // dossiers.citizen_id
         );
+    }
+
+    public function isPickup(): bool
+    {
+        return $this->kind === AppointmentKind::Pickup;
     }
 
     public function startsAt(): Carbon

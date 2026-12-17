@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api\Citizen;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Support\Algeria;
+use App\Support\Phone;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -14,17 +16,26 @@ class ProfileController extends Controller
      * بيانات الحساب التي تُدخل مرة واحدة:
      * - تاريخ الميلاد: يُقفل بعد أول حجز، وبعدها يصحّحه العون فقط.
      * - الإقامة (ولاية + بلدية): قابلة للتعديل دائمًا، لأن المواطن قد ينتقل.
-     * يمكن إرسال أحد الجزأين أو كليهما.
+     * - رقم الهاتف: يُدخَل به إلى الحساب، لذلك هو فريد (الحسابات القديمة تضيفه من هنا).
+     * يمكن إرسال أي جزء منها.
      */
     public function update(Request $request): UserResource
     {
         $user = $request->user();
 
+        if ($request->filled('phone')) {
+            $request->merge(['phone' => Phone::normalize((string) $request->input('phone')) ?? $request->input('phone')]);
+        }
+
         $data = $request->validate([
             'birth_date'  => ['sometimes', 'required', 'date', 'before:today', 'after:1900-01-01'],
             'wilaya_code' => ['sometimes', 'required', 'digits:2', 'between:1,58'],
             'commune_id'  => ['sometimes', 'required', 'integer'],
+            'phone'       => ['sometimes', 'required', 'regex:' . Phone::PATTERN, Rule::unique('users', 'phone')->ignore($user->id)],
         ], [
+            'phone.required'       => 'رقم الهاتف مطلوب.',
+            'phone.regex'          => 'رقم الهاتف غير صالح (مثال: 0550123456).',
+            'phone.unique'         => 'رقم الهاتف هذا مسجّل في حساب آخر.',
             'birth_date.required'  => 'تاريخ الميلاد مطلوب.',
             'birth_date.before'    => 'تاريخ الميلاد يجب أن يكون قبل اليوم.',
             'birth_date.after'     => 'تاريخ الميلاد يجب أن يكون بعد 1900.',
@@ -45,6 +56,10 @@ class ProfileController extends Controller
 
         if (array_key_exists('wilaya_code', $data) || array_key_exists('commune_id', $data)) {
             $changes += self::residenceAttributes($data);
+        }
+
+        if (array_key_exists('phone', $data)) {
+            $changes['phone'] = $data['phone'];
         }
 
         if ($changes) {

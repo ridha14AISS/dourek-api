@@ -15,7 +15,6 @@ use App\Models\User;
 use App\Services\ActivityLogger;
 use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
@@ -66,9 +65,6 @@ class ActivityLogTest extends TestCase
             'document_type' => DocumentType::IdentityCard->value,
             'reason'        => RequestReason::FirstTime->value,
             'time_slot_id'  => $slot->id,
-        ], [
-            'birth_certificate'     => UploadedFile::fake()->create('b.pdf', 50, 'application/pdf'),
-            'residence_certificate' => UploadedFile::fake()->create('r.pdf', 50, 'application/pdf'),
         ]);
     }
 
@@ -100,35 +96,33 @@ class ActivityLogTest extends TestCase
         $this->assertSame(0, ActivityLog::count());
     }
 
-    public function test_review_decisions_are_logged_once_with_the_note(): void
+    public function test_handing_over_the_document_is_logged_once_as_delivery(): void
     {
-        $agent   = $this->staff(UserRole::Agent, 'a@dourek.test');
-        $dossier = $this->book()->dossier;
-        $other   = $this->book()->dossier;
+        $agent = $this->staff(UserRole::Agent, 'a@dourek.test');
+
+        $deposit = $this->book();
+        $deposit->dossier->update(['status' => DossierStatus::Ready]);
+
+        // المواطن يحجز موعد الاستلام: عمل مواطن، لا يُكتب في سجل الأعوان
+        Sanctum::actingAs($deposit->dossier->citizen);
+        $pickupId = $this->postJson("/api/citizen/dossiers/{$deposit->dossier_id}/pickup", [
+            'time_slot_id' => $deposit->time_slot_id,
+        ])->assertCreated()->json('data.id');
+
+        $pickup = Appointment::findOrFail($pickupId);
+        $this->moveToToday($pickup);
+        $before = ActivityLog::count();
 
         Sanctum::actingAs($agent);
+        $this->postJson('/api/agent/check-in', ['qr_token' => $pickup->qr_token])->assertOk()
+            ->assertJsonPath('data.kind.value', 'pickup')
+            ->assertJsonPath('data.dossier.status.value', 'delivered');
 
-        $this->postJson("/api/agent/dossiers/{$dossier->id}/review", ['decision' => 'approved'])->assertOk();
-        // اعتماد مكرر: لا سطر ثانٍ
-        $this->postJson("/api/agent/dossiers/{$dossier->id}/review", ['decision' => 'approved'])->assertOk();
-
-        $approved = $this->only(ActivityAction::ReviewApproved);
-        $this->assertSame($agent->id, $approved->actor_id);
-        $this->assertSame('agent', $approved->actor_role);
-        $this->assertSame('dossier', $approved->subject_type);
-        $this->assertSame($dossier->id, $approved->subject_id);
-        $this->assertSame($dossier->receipt_number, $approved->meta['receipt_number']);
-        $this->assertSame(substr($dossier->citizen->nin, -4), $approved->meta['nin_last4']);
-        $this->assertArrayNotHasKey('nin', $approved->meta);
-        $this->assertNotNull($approved->ip_address);
-
-        $this->postJson("/api/agent/dossiers/{$other->id}/review", ['decision' => 'needs_correction', 'note' => 'شهادة الإقامة غير واضحة'])->assertOk();
-        $this->assertSame('شهادة الإقامة غير واضحة', $this->only(ActivityAction::CorrectionRequested)->note);
-
-        // تعديل الملاحظة لا يُحسب طلب تصحيح ثانيًا
-        $this->postJson("/api/agent/dossiers/{$other->id}/review", ['decision' => 'needs_correction', 'note' => 'شهادة الإقامة وشهادة الميلاد'])->assertOk();
-        $this->only(ActivityAction::CorrectionRequested);
-        $this->assertSame('شهادة الإقامة وشهادة الميلاد', $this->only(ActivityAction::CorrectionNoteEdited)->note);
+        $this->assertSame($before + 1, ActivityLog::count());
+        $delivered = $this->only(ActivityAction::DocumentDelivered);
+        $this->assertSame(['ready', 'delivered'], [$delivered->old_status, $delivered->new_status]);
+        $this->assertSame($pickup->id, $delivered->meta['appointment_id']);
+        $this->assertSame(0, ActivityLog::where('action', ActivityAction::CheckedIn->value)->count());
     }
 
     public function test_check_in_processing_ready_and_rejection_are_logged(): void
@@ -174,13 +168,15 @@ class ActivityLogTest extends TestCase
 
     public function test_admin_work_inside_the_agent_space_is_logged_as_admin(): void
     {
-        $admin   = $this->staff(UserRole::Admin, 'admin@dourek.test');
-        $dossier = $this->book()->dossier;
+        $admin = $this->staff(UserRole::Admin, 'admin@dourek.test');
+
+        $appointment = $this->book();
+        $this->moveToToday($appointment);
 
         Sanctum::actingAs($admin);
-        $this->postJson("/api/agent/dossiers/{$dossier->id}/review", ['decision' => 'approved'])->assertOk();
+        $this->postJson('/api/agent/check-in', ['qr_token' => $appointment->qr_token])->assertOk();
 
-        $log = $this->only(ActivityAction::ReviewApproved);
+        $log = $this->only(ActivityAction::CheckedIn);
         $this->assertSame('admin', $log->actor_role);
         $this->assertSame($admin->id, $log->actor_id);
     }

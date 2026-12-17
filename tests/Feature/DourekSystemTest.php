@@ -12,7 +12,6 @@ use App\Models\TimeSlot;
 use App\Models\User;
 use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\Sanctum;
@@ -38,7 +37,7 @@ class DourekSystemTest extends TestCase
             'birth_place' => 'تيارت',
             'wilaya_code' => '14', 'commune_id' => 483, 'wilaya_name' => 'تيارت', 'commune_name' => 'تيارت',
             'email'      => $email,
-            'phone'      => '0550123456',
+            'phone'      => '05' . substr($nin, -8), // الرقم فريد: يُشتق من رقم التعريف
             'password'   => 'Password@123',
             'is_active'  => true,
         ]);
@@ -71,15 +70,6 @@ class DourekSystemTest extends TestCase
             'end_time'   => '09:30:00',
             'capacity'   => $capacity,
         ]);
-    }
-
-    private function sampleFiles(array $kinds = ['birth_certificate', 'residence_certificate']): array
-    {
-        $files = [];
-        foreach ($kinds as $kind) {
-            $files[$kind] = UploadedFile::fake()->create("{$kind}.pdf", 120, 'application/pdf');
-        }
-        return $files;
     }
 
     /** RG01: رقم التعريف الوطني NIN من 18 رقمًا وفريد */
@@ -120,7 +110,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر تيارت',
             'time_slot_id'  => $slot1->id,
-        ], $this->sampleFiles());
+        ]);
 
         // الحجز الثاني لنفس الوثيقة (بطاقة التعريف) يرفض
         $this->expectException(ValidationException::class);
@@ -131,7 +121,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر تيارت',
             'time_slot_id'  => $slot2->id,
-        ], $this->sampleFiles());
+        ]);
     }
 
     /** RG03 + شرط الأماكن: لا يمكن تجاوز سعة الفترة عند حجز آخر مكان */
@@ -152,7 +142,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'وسط المدينة',
             'time_slot_id'  => $slot->id,
-        ], $this->sampleFiles());
+        ]);
 
         // المواطن الثاني يحاول حجز نفس الفترة الممتلئة فيُرفض
         $failed = false;
@@ -164,7 +154,7 @@ class DourekSystemTest extends TestCase
                 'birth_place'   => 'تيارت',
                 'address'       => 'وسط المدينة',
                 'time_slot_id'  => $slot->id,
-            ], $this->sampleFiles());
+            ]);
         } catch (ValidationException $e) {
             $failed = true;
             $this->assertArrayHasKey('time_slot_id', $e->errors());
@@ -194,7 +184,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $todaySlot->id,
-        ], $this->sampleFiles());
+        ]);
     }
 
     /** RG07: الإلغاء مسموح قبل 24 ساعة وممنوع في أقل من 24 ساعة */
@@ -210,7 +200,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $slotFar->id,
-        ], $this->sampleFiles());
+        ]);
 
         // نقرب موعد الفترة ليصبح بعد 10 ساعات فقط من الآن (أقل من 24 ساعة)
         $nearSlot = TimeSlot::create([
@@ -239,7 +229,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $slot->id,
-        ], $this->sampleFiles());
+        ]);
 
         // نقل الموعد إلى يوم أمس لمحاكاة فوات الموعد
         $pastSlot = TimeSlot::create([
@@ -265,7 +255,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $newSlot->id,
-        ], $this->sampleFiles());
+        ]);
 
         $this->assertSame(AppointmentStatus::Booked, $newAppointment->status);
     }
@@ -283,7 +273,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $slot->id,
-        ], $this->sampleFiles());
+        ]);
 
         Sanctum::actingAs($admin);
 
@@ -320,7 +310,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $slot->id,
-        ], $this->sampleFiles());
+        ]);
 
         // المواطن يستطيع تحميل وصل الموعد PDF ولا يستطيع دخول مسارات العون
         Sanctum::actingAs($citizen);
@@ -356,7 +346,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $slot1->id,
-        ], $this->sampleFiles());
+        ]);
 
         $recentPastSlot = TimeSlot::create([
             'slot_date'  => now()->subMinutes(5)->toDateString(),
@@ -422,7 +412,7 @@ class DourekSystemTest extends TestCase
                 'birth_place'   => 'تيارت',
                 'address'       => 'حي النصر',
                 'time_slot_id'  => $fSlot->id,
-            ], $this->sampleFiles());
+            ]);
 
             $pSlot = TimeSlot::create([
                 'slot_date'  => today()->subDays($i)->toDateString(),
@@ -446,7 +436,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $blockedSlot->id,
-        ], $this->sampleFiles());
+        ]);
     }
 
     /** التذكيرات (24h/2h) + الإلغاء بضغطة واحدة عبر الرابط الموقّع + إشعار قائمة الانتظار */
@@ -472,7 +462,7 @@ class DourekSystemTest extends TestCase
             'birth_place'   => 'تيارت',
             'address'       => 'حي النصر',
             'time_slot_id'  => $slot->id,
-        ], $this->sampleFiles());
+        ]);
 
         // المواطن الثاني ينضم لقائمة الانتظار على نفس الفترة الممتلئة
         Sanctum::actingAs($citizen2);

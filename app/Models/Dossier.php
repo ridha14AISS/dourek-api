@@ -2,10 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentKind;
 use App\Enums\DocumentType;
 use App\Enums\DossierStatus;
 use App\Enums\RequestReason;
-use App\Enums\ReviewStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -24,10 +24,7 @@ class Dossier extends Model
         'address',
         'status',
         'rejection_reason',
-        'review_status', 'review_note', 'correction_note', 'reviewed_at', 'reviewed_by',
     ];
-
-    protected $attributes = ['review_status' => 'pending'];
 
     protected function casts(): array
     {
@@ -37,8 +34,6 @@ class Dossier extends Model
             'is_student_priority' => 'boolean',
             'status'              => DossierStatus::class,
             'birth_date'          => 'date',
-            'review_status'       => ReviewStatus::class,
-            'reviewed_at'         => 'datetime',
         ];
     }
 
@@ -53,14 +48,16 @@ class Dossier extends Model
         return $this->belongsTo(User::class, 'citizen_id');
     }
 
-    public function documents(): HasMany
-    {
-        return $this->hasMany(DossierDocument::class);
-    }
-
+    /** موعد إيداع الملف (الموعد الأصلي الذي يُحجز مع الطلب) */
     public function appointment(): HasOne
     {
-        return $this->hasOne(Appointment::class);
+        return $this->hasOne(Appointment::class)->where('kind', AppointmentKind::Deposit->value);
+    }
+
+    /** موعد استلام الوثيقة بعد أن تصبح جاهزة */
+    public function pickupAppointment(): HasOne
+    {
+        return $this->hasOne(Appointment::class)->where('kind', AppointmentKind::Pickup->value);
     }
 
     public function logs(): HasMany

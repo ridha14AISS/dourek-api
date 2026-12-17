@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\Algeria;
+use App\Enums\AppointmentKind;
 use App\Enums\AppointmentStatus;
 use App\Enums\DocumentType;
 use App\Enums\DossierStatus;
@@ -14,128 +15,159 @@ use App\Models\Dossier;
 use App\Models\TimeSlot;
 use App\Models\User;
 use App\Models\WaitlistEntry;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Throwable;
 
 class BookingService
 {
     /**
-     * إنشاء الملف ورفع الوثائق وحجز الموعد في معاملة واحدة.
-     *
-     * @param array<string, UploadedFile> $files  المفتاح = قيمة DocumentKind
+     * إنشاء الملف وحجز موعد الإيداع في معاملة واحدة.
+     * لا تُرفع وثائق: المواطن يحضرها يوم الموعد (القائمة من DocumentRequirements).
      */
-    public function book(User $citizen, array $data, array $files): Appointment
+    public function book(User $citizen, array $data): Appointment
     {
-        $storedPaths = [];
+        return DB::transaction(function () use ($citizen, $data) {
+            // قفل المواطن (أول عملية في المعاملة): يمنع طلبين متزامنين من تجاوز RG02
+            $citizen = User::whereKey($citizen->id)->lockForUpdate()->first();
 
-        try {
-            return DB::transaction(function () use ($citizen, $data, $files, &$storedPaths) {
-                // قفل المواطن (أول عملية في المعاملة): يمنع طلبين متزامنين من تجاوز RG02
-                $citizen = User::whereKey($citizen->id)->lockForUpdate()->first();
-
-                // بيانات الميلاد تأتي من الحساب (تُدخل مرة واحدة)
-                if (! $citizen->hasBirthData()) {
-                    $this->fail('profile', 'أكمل تاريخ ومكان ميلادك في حسابك قبل الحجز.');
-                }
-                if (! $citizen->hasResidence()) {
-                    $this->fail('profile', 'اختر ولايتك وبلديتك في حسابك قبل الحجز.');
-                }
-
-                // سياسة الغياب المتكرر: منع الحجز مؤقتًا إذا بلغ الحد الأقصى للغياب غير المعذور
-                if ($blockedUntil = $citizen->bookingBlockedUntil()) {
-                    $this->fail(
-                        'time_slot_id',
-                        'تم تعليق الحجز مؤقتًا حتى تاريخ ' . $blockedUntil->format('Y-m-d') . ' بسبب تكرار الغياب عن المواعيد المحجوزة.'
-                    );
-                }
-
-                $type   = DocumentType::from($data['document_type']);
-                $reason = RequestReason::from($data['reason']);
-
-                // أولوية التلميذ المقبل على شهادة التعليم المتوسط: بطاقة التعريف لأول مرة فقط
-                $isStudent = ! empty($data['is_student']) && DocumentRequirements::studentEligible($type, $reason);
-
-                // RG02: موعد نشط واحد فقط لكل نوع وثيقة
-                $hasActive = Dossier::where('citizen_id', $citizen->id)
-                    ->where('document_type', $type->value)
-                    ->whereIn('status', DossierStatus::activeValues())
-                    ->exists();
-
-                if ($hasActive) {
-                    $this->fail('document_type', 'لديك موعد نشط لنفس الوثيقة، ألغِه أو انتظر انتهاءه.');
-                }
-
-                $slot = $this->lockBookableSlot((int) $data['time_slot_id'], $isStudent);
-
-                $dossier = Dossier::create([
-                    'citizen_id'          => $citizen->id,
-                    'document_type'       => $type,
-                    'reason'              => $reason,
-                    'is_student_priority' => $isStudent,
-                    'birth_date'          => $citizen->birth_date,
-                    'birth_place'         => $citizen->birth_place,
-                    'address'             => Algeria::addressFor((int) $citizen->commune_id) ?? "{$citizen->commune_name}، ولاية {$citizen->wilaya_name}",
-                    'status'              => DossierStatus::Waiting,
-                ]);
-
-                $dossier->update([
-                    'receipt_number' => sprintf('DRK-%s-%06d', now()->format('Y'), $dossier->id),
-                ]);
-
-                // أول حجز يقفل بيانات الميلاد؛ بعدها يصحّحها العون فقط
-                if (! $citizen->birthLocked()) {
-                    $citizen->forceFill(['birth_locked_at' => now()])->save();
-                }
-
-                foreach (DocumentRequirements::for($type, $reason, $isStudent) as $kind) {
-                    $file = $files[$kind->value] ?? null;
-
-                    if (! $file instanceof UploadedFile) {
-                        $this->fail("documents.{$kind->value}", 'الوثيقة مطلوبة: ' . $kind->label());
-                    }
-
-                    $path = $file->store("dossiers/{$dossier->id}", 'local');
-                    $storedPaths[] = $path;
-
-                    $dossier->documents()->create([
-                        'kind'          => $kind,
-                        'path'          => $path,
-                        'original_name' => $file->getClientOriginalName(),
-                    ]);
-                }
-
-                $appointment = Appointment::create([
-                    'dossier_id'   => $dossier->id,
-                    'time_slot_id' => $slot->id,
-                    'status'       => AppointmentStatus::Booked,
-                    'qr_token'     => (string) Str::uuid(),
-                ]);
-
-                $dossier->logs()->create([
-                    'from_status' => null,
-                    'to_status'   => DossierStatus::Waiting->value,
-                    'changed_by'  => $citizen->id,
-                    'note'        => 'إنشاء الطلب وحجز الموعد',
-                ]);
-
-                // إذا كان المواطن مسجلًا في قائمة الانتظار لهذه الفترة، نعتبر طلبه مُلبّى
-                WaitlistEntry::where('user_id', $citizen->id)
-                    ->where('time_slot_id', $slot->id)
-                    ->delete();
-
-                return $appointment->load(['dossier', 'timeSlot']);
-            });
-        } catch (Throwable $e) {
-            // لا نترك ملفات يتيمة على القرص إذا فشلت المعاملة
-            foreach ($storedPaths as $path) {
-                Storage::disk('local')->delete($path);
+            // بيانات الميلاد تأتي من الحساب (تُدخل مرة واحدة)
+            if (! $citizen->hasBirthData()) {
+                $this->fail('profile', 'أكمل تاريخ ومكان ميلادك في حسابك قبل الحجز.');
             }
-            throw $e;
-        }
+            if (! $citizen->hasResidence()) {
+                $this->fail('profile', 'اختر ولايتك وبلديتك في حسابك قبل الحجز.');
+            }
+
+            // سياسة الغياب المتكرر: منع الحجز مؤقتًا إذا بلغ الحد الأقصى للغياب غير المعذور
+            if ($blockedUntil = $citizen->bookingBlockedUntil()) {
+                $this->fail(
+                    'time_slot_id',
+                    'تم تعليق الحجز مؤقتًا حتى تاريخ ' . $blockedUntil->format('Y-m-d') . ' بسبب تكرار الغياب عن المواعيد المحجوزة.'
+                );
+            }
+
+            $type   = DocumentType::from($data['document_type']);
+            $reason = RequestReason::from($data['reason']);
+
+            // أولوية التلميذ المقبل على شهادة التعليم المتوسط: بطاقة التعريف لأول مرة فقط
+            $isStudent = ! empty($data['is_student']) && DocumentRequirements::studentEligible($type, $reason);
+
+            // RG02: موعد نشط واحد فقط لكل نوع وثيقة
+            $hasActive = Dossier::where('citizen_id', $citizen->id)
+                ->where('document_type', $type->value)
+                ->whereIn('status', DossierStatus::activeValues())
+                ->exists();
+
+            if ($hasActive) {
+                $this->fail('document_type', 'لديك موعد نشط لنفس الوثيقة، ألغِه أو انتظر انتهاءه.');
+            }
+
+            $slot = $this->lockBookableSlot((int) $data['time_slot_id'], $isStudent);
+
+            $dossier = Dossier::create([
+                'citizen_id'          => $citizen->id,
+                'document_type'       => $type,
+                'reason'              => $reason,
+                'is_student_priority' => $isStudent,
+                'birth_date'          => $citizen->birth_date,
+                'birth_place'         => $citizen->birth_place,
+                'address'             => Algeria::addressFor((int) $citizen->commune_id) ?? "{$citizen->commune_name}، ولاية {$citizen->wilaya_name}",
+                'status'              => DossierStatus::Waiting,
+            ]);
+
+            $dossier->update([
+                'receipt_number' => sprintf('DRK-%s-%06d', now()->format('Y'), $dossier->id),
+            ]);
+
+            // أول حجز يقفل بيانات الميلاد؛ بعدها يصحّحها العون فقط
+            if (! $citizen->birthLocked()) {
+                $citizen->forceFill(['birth_locked_at' => now()])->save();
+            }
+
+            $appointment = Appointment::create([
+                'dossier_id'   => $dossier->id,
+                'kind'         => AppointmentKind::Deposit,
+                'time_slot_id' => $slot->id,
+                'status'       => AppointmentStatus::Booked,
+                'qr_token'     => (string) Str::uuid(),
+            ]);
+
+            $dossier->logs()->create([
+                'from_status' => null,
+                'to_status'   => DossierStatus::Waiting->value,
+                'changed_by'  => $citizen->id,
+                'note'        => 'إنشاء الطلب وحجز الموعد',
+            ]);
+
+            // إذا كان المواطن مسجلًا في قائمة الانتظار لهذه الفترة، نعتبر طلبه مُلبّى
+            WaitlistEntry::where('user_id', $citizen->id)
+                ->where('time_slot_id', $slot->id)
+                ->delete();
+
+            return $appointment->load(['dossier', 'timeSlot']);
+        });
+    }
+
+    /**
+     * حجز موعد استلام الوثيقة الجاهزة.
+     * لا تطبَّق عليه عقوبة الغياب المتكرر ولا حصة التلاميذ: الوثيقة منجزة وتسليمها حق للمواطن.
+     * موعد استلام فائت أو ملغى يُعاد حجزه على السطر نفسه (موعد واحد من كل نوع لكل ملف).
+     */
+    public function bookPickup(Dossier $dossier, int $slotId, User $citizen): Appointment
+    {
+        return DB::transaction(function () use ($dossier, $slotId, $citizen) {
+            $dossier = Dossier::whereKey($dossier->id)->lockForUpdate()->firstOrFail();
+
+            if ($dossier->status !== DossierStatus::Ready) {
+                $this->fail('dossier', 'لا يمكن حجز موعد الاستلام إلا بعد أن تصبح وثيقتك جاهزة.');
+            }
+
+            $existing = Appointment::where('dossier_id', $dossier->id)
+                ->where('kind', AppointmentKind::Pickup->value)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing && $existing->status === AppointmentStatus::Booked) {
+                $this->fail('dossier', 'لديك موعد استلام محجوز لهذه الوثيقة. يمكنك تأجيله أو إلغاؤه.');
+            }
+
+            $slot = $this->lockBookableSlot($slotId);
+
+            $attributes = [
+                'time_slot_id'    => $slot->id,
+                'status'          => AppointmentStatus::Booked,
+                'qr_token'        => (string) Str::uuid(),
+                'checked_in_at'   => null,
+                'checked_in_by'   => null,
+                'excused_at'      => null,
+                'reminded_24h_at' => null,
+                'reminded_2h_at'  => null,
+            ];
+
+            if ($existing) {
+                $existing->update($attributes);
+                $appointment = $existing;
+            } else {
+                $appointment = Appointment::create($attributes + [
+                    'dossier_id' => $dossier->id,
+                    'kind'       => AppointmentKind::Pickup,
+                ]);
+            }
+
+            $dossier->logs()->create([
+                'from_status' => DossierStatus::Ready->value,
+                'to_status'   => DossierStatus::Ready->value,
+                'changed_by'  => $citizen->id,
+                'note'        => 'حجز موعد استلام الوثيقة',
+            ]);
+
+            WaitlistEntry::where('user_id', $citizen->id)
+                ->where('time_slot_id', $slot->id)
+                ->delete();
+
+            return $appointment->refresh()->load(['dossier', 'timeSlot']);
+        });
     }
 
     /** إلغاء الموعد (RG07: قبل 24 ساعة على الأقل) */
@@ -145,7 +177,7 @@ class BookingService
             $appointment = $this->lockModifiable($appointment->id);
 
             $appointment->update(['status' => AppointmentStatus::Cancelled]);
-            $appointment->dossier->changeStatus(DossierStatus::Cancelled, $citizen, 'إلغاء من طرف المواطن');
+            $this->afterCancellation($appointment, $citizen, 'إلغاء من طرف المواطن');
 
             return $appointment->refresh()->load(['dossier', 'timeSlot']);
         });
@@ -165,19 +197,48 @@ class BookingService
                 $this->fail('time_slot_id', 'اختر فترة مختلفة عن فترتك الحالية.');
             }
 
-            $newSlot = $this->lockBookableSlot($newSlotId, (bool) $appointment->dossier->is_student_priority);
+            $student = ! $appointment->isPickup() && (bool) $appointment->dossier->is_student_priority;
+            $newSlot = $this->lockBookableSlot($newSlotId, $student);
 
-            $appointment->update(['time_slot_id' => $newSlot->id]);
+            // رمز QR يبقى نفسه: الوصل المطبوع سابقًا يظل صالحًا للموعد الجديد
+            $appointment->update([
+                'time_slot_id'    => $newSlot->id,
+                'reminded_24h_at' => null,
+                'reminded_2h_at'  => null,
+            ]);
 
+            $status = $appointment->dossier->status->value;
             $appointment->dossier->logs()->create([
-                'from_status' => DossierStatus::Waiting->value,
-                'to_status'   => DossierStatus::Waiting->value,
+                'from_status' => $status,
+                'to_status'   => $status,
                 'changed_by'  => $citizen->id,
-                'note'        => 'تأجيل الموعد',
+                'note'        => $appointment->isPickup() ? 'تأجيل موعد الاستلام' : 'تأجيل الموعد',
             ]);
 
             return $appointment->refresh()->load(['dossier', 'timeSlot']);
         });
+    }
+
+    /**
+     * ما يحدث للملف بعد إلغاء موعده:
+     * إلغاء موعد الإيداع يلغي الطلب كله، أما إلغاء موعد الاستلام فيُبقي الوثيقة «جاهزة» ليُحجز غيره.
+     */
+    public function afterCancellation(Appointment $appointment, ?User $actor, string $note): void
+    {
+        $dossier = $appointment->dossier;
+
+        if ($appointment->isPickup()) {
+            $dossier->logs()->create([
+                'from_status' => $dossier->status->value,
+                'to_status'   => $dossier->status->value,
+                'changed_by'  => $actor?->id,
+                'note'        => "{$note} (موعد الاستلام)",
+            ]);
+
+            return;
+        }
+
+        $dossier->changeStatus(DossierStatus::Cancelled, $actor, $note);
     }
 
     /** قفل الفترة والتحقق من صلاحيتها للحجز (RG03 + RG04 + أيام العطل + الأماكن + حصة التلاميذ) */
@@ -201,15 +262,18 @@ class BookingService
         // RG03 + شرط الأماكن. القراءة المقفلة (FOR UPDATE) ضرورية: القراءة العادية
         // داخل المعاملة قد ترى نسخة قديمة وتفوّت حجزًا أُكمل قبل لحظات.
         // العدّان (الكلي وحجوزات التلاميذ) يخرجان من قراءة مقفلة واحدة: لا نسخة قديمة ولا سباق بينهما.
+        // مواعيد الاستلام تشغل أماكن الفترة نفسها (الشباك واحد) لكنها لا تُحسب من حصة التلاميذ.
         $rows = Appointment::query()
             ->join('dossiers', 'dossiers.id', '=', 'appointments.dossier_id')
             ->where('appointments.time_slot_id', $slot->id)
             ->whereIn('appointments.status', AppointmentStatus::occupyingValues())
             ->lockForUpdate()
-            ->get(['appointments.id', 'dossiers.is_student_priority']);
+            ->get(['appointments.id', 'appointments.kind', 'dossiers.is_student_priority']);
 
         $occupied        = $rows->count();
-        $studentOccupied = $rows->where('is_student_priority', 1)->count();
+        $studentOccupied = $rows->filter(
+            fn ($row) => $row->kind === AppointmentKind::Deposit && (bool) $row->is_student_priority
+        )->count();
 
         if ($occupied >= $slot->capacity) {
             $this->fail('time_slot_id', 'امتلأت هذه الفترة، اختر فترة أخرى.');
@@ -231,8 +295,11 @@ class BookingService
             ->with(['dossier', 'timeSlot'])
             ->firstOrFail();
 
+        // موعد الإيداع يُعدَّل ما دام الملف «قيد الانتظار»، وموعد الاستلام ما دامت الوثيقة «جاهزة»
+        $expected = $appointment->isPickup() ? DossierStatus::Ready : DossierStatus::Waiting;
+
         if ($appointment->status !== AppointmentStatus::Booked
-            || $appointment->dossier->status !== DossierStatus::Waiting) {
+            || $appointment->dossier->status !== $expected) {
             $this->fail('appointment', 'لا يمكن تعديل هذا الموعد في حالته الحالية.');
         }
 
