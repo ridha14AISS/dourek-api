@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\AppointmentStatus;
 use App\Enums\DossierStatus;
+use App\Models\Dossier;
 use App\Services\DocumentRequirements;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -48,6 +49,14 @@ class DossierResource extends JsonResource
                     'at'     => $at?->toIso8601String(),
                 ])->values();
             }),
+            // متى تصبح الوثيقة جاهزة تلقائيًا: بعد مدة ثابتة من إيداع الملف عند الشباك
+            'expected_ready_on'   => $this->when(
+                $this->relationLoaded('appointment'),
+                fn () => in_array($this->status, [DossierStatus::Received, DossierStatus::Processing], true)
+                    && $this->appointment?->checked_in_at
+                    ? $this->appointment->checked_in_at->copy()->addDays(Dossier::readyAfterDays())->toDateString()
+                    : null
+            ),
             'appointment'         => AppointmentResource::make($this->whenLoaded('appointment')),
             'pickup_appointment'  => AppointmentResource::make($this->whenLoaded('pickupAppointment')),
             // يحجز المواطن موعد الاستلام حين تكون الوثيقة جاهزة ولا موعد استلام محجوزًا لها

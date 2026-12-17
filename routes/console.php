@@ -20,3 +20,9 @@ Schedule::command('appointments:send-reminders')
     ->everyFiveMinutes()
     ->withoutOverlapping(5)
     ->onFailure(fn () => Log::critical('appointments:send-reminders failed'));
+
+// الوثيقة تصبح «جاهزة» تلقائيًا بعد 15 يومًا من إيداع الملف، ويُشعَر المواطن لحجز موعد الاستلام
+Schedule::command('dossiers:auto-ready')
+    ->hourly()
+    ->withoutOverlapping(30)
+    ->onFailure(fn () => Log::critical('dossiers:auto-ready failed'));

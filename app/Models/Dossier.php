@@ -65,6 +65,12 @@ class Dossier extends Model
         return $this->hasMany(DossierStatusLog::class);
     }
 
+    /** عدد الأيام بعد الإيداع التي تصبح بعدها الوثيقة جاهزة تلقائيًا */
+    public static function readyAfterDays(): int
+    {
+        return max(1, (int) config('appointments.ready_after_days', 15));
+    }
+
     public function changeStatus(DossierStatus $to, ?User $actor, ?string $note = null): void
     {
         $from = $this->status;

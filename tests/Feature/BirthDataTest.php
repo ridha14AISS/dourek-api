@@ -46,21 +46,43 @@ class BirthDataTest extends TestCase
         ];
     }
 
-    public function test_registration_takes_no_birth_data_and_booking_asks_for_it(): void
+    public function test_registration_requires_birth_date_and_residence(): void
     {
-        $this->postJson('/api/register', [
+        $payload = [
             'first_name'            => 'رضا',
             'last_name'             => 'عيساني',
             'phone'                 => '0661234567',
             'password'              => 'Secret@123',
             'password_confirmation' => 'Secret@123',
-        ])
-            ->assertCreated()
-            ->assertJsonPath('user.birth_date', null)
-            ->assertJsonPath('user.birth_locked', false);
+        ];
 
-        // بلا تاريخ ميلاد يُرفض الحجز برسالة واضحة
+        $this->postJson('/api/register', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['birth_date', 'wilaya_code', 'commune_id']);
+
+        // بلدية لا تنتمي إلى الولاية المختارة (الجزائر الوسطى ليست في تيارت)
+        $this->postJson('/api/register', $payload + ['birth_date' => '1995-04-12', 'wilaya_code' => '14', 'commune_id' => 556])
+            ->assertStatus(422)->assertJsonValidationErrors('commune_id');
+
+        $this->postJson('/api/register', $payload + ['birth_date' => '2999-01-01', 'wilaya_code' => '14', 'commune_id' => 483])
+            ->assertStatus(422)->assertJsonValidationErrors('birth_date');
+
+        $this->postJson('/api/register', $payload + ['birth_date' => '1995-04-12', 'wilaya_code' => '14', 'commune_id' => 483])
+            ->assertCreated()
+            ->assertJsonPath('user.birth_date', '1995-04-12')
+            ->assertJsonPath('user.birth_locked', false)
+            ->assertJsonPath('user.wilaya_name', 'تيارت')
+            ->assertJsonPath('user.commune_name', 'تيارت');
+
+        // الحساب جاهز للحجز مباشرة دون إكمال الملف الشخصي
         Sanctum::actingAs(User::where('phone', '0661234567')->firstOrFail());
+        $this->postJson('/api/citizen/dossiers', $this->bookingPayload())->assertCreated();
+    }
+
+    public function test_old_account_without_birth_date_is_asked_for_it_before_booking(): void
+    {
+        Sanctum::actingAs($this->user(UserRole::Citizen, ['phone' => '0550000009']));
+
         $this->postJson('/api/citizen/dossiers', $this->bookingPayload())
             ->assertStatus(422)->assertJsonValidationErrors('profile');
     }

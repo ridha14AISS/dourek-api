@@ -18,5 +18,11 @@ return [
         'window_months' => (int) env('ABSENCE_PENALTY_WINDOW_MONTHS', 6),
         'block_days'    => (int) env('ABSENCE_PENALTY_BLOCK_DAYS', 14),
     ],
-];
 
+    /*
+    |--------------------------------------------------------------------------
+    | جهوزية الوثيقة تلقائيًا بعد عدد من الأيام من إيداع الملف عند الشباك
+    |--------------------------------------------------------------------------
+    */
+    'ready_after_days' => (int) env('DOCUMENT_READY_AFTER_DAYS', 15),
+];

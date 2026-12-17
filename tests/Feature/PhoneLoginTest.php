@@ -19,6 +19,9 @@ class PhoneLoginTest extends TestCase
         return array_merge([
             'first_name'            => 'رضا',
             'last_name'             => 'عيساني',
+            'birth_date'            => '1995-04-12',
+            'wilaya_code'           => '14',
+            'commune_id'            => 483,
             'phone'                 => '0661234567',
             'password'              => 'Secret@123',
             'password_confirmation' => 'Secret@123',
