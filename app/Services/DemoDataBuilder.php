@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Dossier;
+use App\Models\User;
 use App\Support\Algeria;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +15,9 @@ use Illuminate\Support\Str;
  *
  * - كل التواريخ نسبية إلى اليوم، فتظهر صفحات اليوم والأسبوع والشهر ممتلئة.
  * - قصة كل ملف تُكتب مرة واحدة ثم تُشتق منها سجل حالات الملف وسجل نشاط الأعوان، فيتطابقان.
- * - الأسماء وأرقام التعريف وهمية بالكامل (أرقام التعريف تبدأ بـ 99 أو هي حسابات التجربة المعروفة).
+ * - الأسماء وأرقام الهواتف وهمية بالكامل.
+ * - يتبع قواعد التطبيق الحالية: الوثيقة تصبح جاهزة تلقائيًا بعد 15 يومًا من الإيداع (أو قبلها بقرار العون)،
+ *   والموعد الملغى (من المواطن أو بإغلاق اليوم) يُحذف ملفه، فلا ملفات «ملغاة» في العرض.
  * - لا يُستدعى إلا من أمر demo:fill بعد نجاح DemoGuard.
  */
 class DemoDataBuilder
@@ -55,6 +59,8 @@ class DemoDataBuilder
     private array $statusLogs = [];
     private array $activity = [];
     private array $activeNow = [];    // "citizen|type" => true
+    private array $notifications = [];
+    private int $readyAfterDays = 15;
 
     private int $nextUserId = 1;
     private int $nextSlotId = 1;
@@ -69,6 +75,7 @@ class DemoDataBuilder
         $this->report = $report;
         $this->now = now();
         $this->passwordHash = Hash::make((string) config('demo.password'));
+        $this->readyAfterDays = Dossier::readyAfterDays();
 
         mt_srand(self::SEED);
 
@@ -96,6 +103,7 @@ class DemoDataBuilder
             'المواعيد' => count($this->appointments),
             'سجل حالات الملفات' => count($this->statusLogs),
             'سجل نشاط الأعوان' => count($this->activity),
+            'الإشعارات' => count($this->notifications),
         ];
     }
 
@@ -299,8 +307,9 @@ class DemoDataBuilder
 
     /**
      * ينشئ ملفًا كاملًا بقصته. $o:
-     *  outcome: ready|rejected|processing|received|absent|absent_reverted|cancelled|cancelled_closure|upcoming
-     *  citizen, type, reason, slot, bookedAt?, agent? (العون المعالج), reject? (احتمال الرفض)
+     *  outcome: ready|rejected|processing|received|absent|absent_reverted|upcoming
+     *  citizen, type, reason, slot, bookedAt?, agent? (العون المعالج)
+     *  early? (للجاهز): جعلها العون جاهزة قبل المدة؛ وإلا تجهز تلقائيًا بعد 15 يومًا من الإيداع
      *  pickup? (للوثيقة الجاهزة): delivered|booked|none، وإلا يُختار عشوائيًا
      */
     private function createDossier(array $o): int
@@ -343,18 +352,9 @@ class DemoDataBuilder
 
         $this->lastRejection = null;
 
-        if ($outcome === 'cancelled') {
-            $status = 'cancelled';
-            $apptStatus = 'cancelled';
-            $at = $this->clampTime($bookedAt->copy()->addHours($this->between(3, 60)), $bookedAt->copy()->addHour(), $this->now->copy()->subMinutes(5));
-            $at = $this->clampTime($at, $bookedAt->copy()->addHour(), $slotStart->copy()->subDay());
-            $this->status($id, 'waiting', 'cancelled', $citizenId, 'إلغاء من طرف المواطن', $at);
-        } elseif ($outcome === 'cancelled_closure') {
-            $status = 'cancelled';
-            $apptStatus = 'cancelled';
-            $at = $o['closureAt'];
-            $this->status($id, 'waiting', 'cancelled', $this->adminId, 'إلغاء إداري: إغلاق اليوم ('.$this->closedDays[$slotStart->toDateString()].')', $at);
-        } elseif ($outcome === 'absent' || $outcome === 'absent_reverted') {
+        $early = (bool) ($o['early'] ?? $this->chance(0.3));
+
+        if ($outcome === 'absent' || $outcome === 'absent_reverted') {
             $apptStatus = 'missed';
             $status = 'absent';
             $markAt = $this->clampTime($slotEnd->copy()->addMinutes($this->between(11, 25)), $slotEnd, $this->now);
@@ -373,7 +373,7 @@ class DemoDataBuilder
 
                 $status = 'received';
                 $t = $revAt;
-                $t = $this->advance($id, $receipt, $phone4, $handler, $t, 'ready', $status);
+                $t = $this->advance($id, $receipt, $phone4, $handler, $t, 'ready', $status, $early);
             }
         } elseif (in_array($outcome, ['ready', 'rejected', 'processing', 'received'], true)) {
             $apptStatus = 'attended';
@@ -397,7 +397,7 @@ class DemoDataBuilder
 
             $target = $outcome === 'received' ? null : $outcome;
             if ($target !== null) {
-                $this->advance($id, $receipt, $phone4, $handler, $checkedInAt, $target, $status);
+                $this->advance($id, $receipt, $phone4, $handler, $checkedInAt, $target, $status, $early);
             }
             $rejection = $this->lastRejection;
         } else {
@@ -430,12 +430,13 @@ class DemoDataBuilder
             'created_at' => $createdAt, 'updated_at' => $checkedInAt?->toDateTimeString() ?? $createdAt,
         ];
 
-        if (! in_array($status, ['cancelled'], true)) {
-            $this->slotLoad[$slotId]++;
-        }
+        $this->slotLoad[$slotId]++;
 
         if ($status === 'ready') {
             $this->addPickup($id, $receipt, $phone4, $citizenId, $o['pickup'] ?? null);
+        }
+        if (in_array($this->dossiers[$id]['status'], ['ready', 'delivered'], true) && ($o['notify'] ?? false)) {
+            $this->notifyReady($id);
         }
         if (in_array($status, ['waiting', 'received', 'processing'], true)) {
             $this->activeNow["{$citizenId}|{$type}"] = true;
@@ -533,8 +534,12 @@ class DemoDataBuilder
         return $this->touch[$dossierId] ?? $fallback;
     }
 
-    /** معالجة بعد الاستقبال: قيد الإنجاز ثم جاهز أو مرفوض (الأحداث بعد «الآن» لا تُكتب) */
-    private function advance(int $id, string $receipt, string $phone4, array $handler, Carbon $from, string $target, string &$status): Carbon
+    /**
+     * معالجة بعد الاستقبال: قيد الإنجاز ثم جاهز أو مرفوض (الأحداث بعد «الآن» لا تُكتب).
+     * الجاهزية: تلقائية من النظام بعد مرور المدة على الإيداع (أمر dossiers:auto-ready كل ساعة)،
+     * أو مبكرة بقرار العون إذا $early.
+     */
+    private function advance(int $id, string $receipt, string $phone4, array $handler, Carbon $from, string $target, string &$status, bool $early = false): Carbon
     {
         $this->lastRejection = null;
         $t = $from->copy()->addMinutes($this->between(8, 40));
@@ -553,6 +558,11 @@ class DemoDataBuilder
         }
 
         $decisionAgent = $this->chance(0.2) ? $this->agentAt($t) : $handler;
+
+        if ($target === 'ready') {
+            return $this->markReady($id, $receipt, $phone4, $decisionAgent, $from, $t, $status, $early);
+        }
+
         $d = $t->copy()->addMinutes($this->between(25, 240));
         $endOfDay = $t->copy()->setTime(16, $this->between(20, 55));
         if ($d->gt($endOfDay)) {
@@ -563,21 +573,82 @@ class DemoDataBuilder
             return $t;
         }
 
-        if ($target === 'rejected') {
-            $reason = $this->pick(self::REJECT_REASONS);
-            $this->status($id, 'processing', 'rejected', $decisionAgent['id'], $reason, $d);
-            $this->act($d, $decisionAgent['id'], 'dossier_rejected', 'dossier', $id, 'processing', 'rejected', $reason, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
-            $status = 'rejected';
-            $this->lastRejection = $reason;
-        } else {
-            $this->status($id, 'processing', 'ready', $decisionAgent['id'], null, $d);
-            $this->act($d, $decisionAgent['id'], 'dossier_ready', 'dossier', $id, 'processing', 'ready', null, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
-            $status = 'ready';
-        }
+        $reason = $this->pick(self::REJECT_REASONS);
+        $this->status($id, 'processing', 'rejected', $decisionAgent['id'], $reason, $d);
+        $this->act($d, $decisionAgent['id'], 'dossier_rejected', 'dossier', $id, 'processing', 'rejected', $reason, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
+        $status = 'rejected';
+        $this->lastRejection = $reason;
 
         $this->touch[$id] = $d->toDateTimeString();
 
         return $d;
+    }
+
+    /**
+     * «جاهز للاستلام»: العون قبل المدة (يوم عمل بين يومين و12 يومًا بعد الإيداع)،
+     * وإلا النظام تلقائيًا عند أول تشغيل للأمر الساعي بعد مرور المدة على الإيداع.
+     * إن كان الموعد المحسوب بعد «الآن» يبقى الملف قيد الإنجاز وتظهر للمواطن تاريخ الجهوزية المتوقع.
+     */
+    private function markReady(int $id, string $receipt, string $phone4, array $agent, Carbon $depositedAt, Carbon $processingAt, string &$status, bool $early): Carbon
+    {
+        $due = $depositedAt->copy()->addDays($this->readyAfterDays)->addHour()->startOfHour();
+
+        if ($early) {
+            $d = $this->workingMoment($depositedAt->copy()->addDays($this->between(2, 12)));
+            $d = $this->clampTime($d, $processingAt->copy()->addMinutes(30), $due->copy()->subHour());
+
+            if ($d->lte($this->now)) {
+                $this->status($id, 'processing', 'ready', $agent['id'], null, $d);
+                $this->act($d, $agent['id'], 'dossier_ready', 'dossier', $id, 'processing', 'ready', null, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
+                $status = 'ready';
+                $this->touch[$id] = $d->toDateTimeString();
+
+                return $d;
+            }
+        }
+
+        if ($due->gt($this->now)) {
+            return $processingAt; // لم تمرّ المدة بعد: الملف قيد الإنجاز
+        }
+
+        $this->status($id, 'processing', 'ready', null, "جاهزة تلقائيًا بعد مرور {$this->readyAfterDays} يومًا على إيداع الملف", $due);
+        $this->act($due, null, 'dossier_ready', 'dossier', $id, 'processing', 'ready', null, ['receipt_number' => $receipt, 'phone_last4' => $phone4, 'automatic' => true]);
+        $status = 'ready';
+        $this->touch[$id] = $due->toDateTimeString();
+
+        return $due;
+    }
+
+    /** إشعار «وثيقتك جاهزة» كما يرسله التطبيق (DossierStatusChanged) */
+    private function notifyReady(int $dossierId): void
+    {
+        $d = $this->dossiers[$dossierId];
+        $at = $this->touch[$dossierId] ?? $d['updated_at'];
+        $label = match ($d['document_type']) {
+            'identity_card' => 'بطاقة التعريف الوطنية',
+            'passport' => 'جواز السفر',
+            default => 'رخصة السياقة',
+        };
+
+        $this->notifications[] = [
+            'id' => (string) Str::uuid(),
+            'type' => 'App\\Notifications\\DossierStatusChanged',
+            'notifiable_type' => (new User)->getMorphClass(),
+            'notifiable_id' => $d['citizen_id'],
+            'data' => json_encode([
+                'type' => 'dossier_ready',
+                'title' => 'وثيقتك جاهزة للاستلام ✓',
+                'message' => "وثيقة {$label} (وصل رقم {$d['receipt_number']}) جاهزة. احجز موعدًا لاستلامها من مصلحة الوثائق البيومترية بالبلدية.",
+                'dossier_id' => $dossierId,
+                'appointment_id' => null,
+                'receipt_number' => $d['receipt_number'],
+                'document_type' => $d['document_type'],
+                'action' => 'book_pickup',
+            ], JSON_UNESCAPED_UNICODE),
+            'read_at' => $d['status'] === 'delivered' ? $at : null,
+            'created_at' => $at,
+            'updated_at' => $at,
+        ];
     }
 
     private function status(int $dossierId, ?string $from, string $to, ?int $by, ?string $note, Carbon $at): void
@@ -631,13 +702,27 @@ class DemoDataBuilder
 
     private function buildScriptedCitizens(): void
     {
-        $first = $this->citizenIds[0];  // رضا عيساني: بطاقة جاهزة بموعد استلام قادم + جواز بموعد إيداع قادم
-        $second = $this->citizenIds[1]; // سلمى بن يحيى: جواز جاهز لم يُحجز استلامه بعد + بطاقة بموعد قادم
+        // رضا عيساني: بطاقة جاهزة تلقائيًا بموعد استلام قادم + رخصة قيد الإنجاز (تاريخ جهوزية متوقع) + جواز بموعد إيداع قادم
+        // سلمى بن يحيى: جواز جاهز تلقائيًا لم يُحجز استلامه بعد (إشعار + «استلام وثيقة جاهزة») + بطاقة بموعد إيداع قادم
+        $first = $this->citizenIds[0];
+        $second = $this->citizenIds[1];
 
-        $this->createDossier(['citizen' => $first, 'type' => 'identity_card', 'reason' => 'renewal', 'slot' => $this->slotOn($this->dayOffset(-12), 4), 'outcome' => 'ready', 'agent' => $this->agents[2], 'pickup' => 'booked']);
+        $this->createDossier(['citizen' => $first, 'type' => 'identity_card', 'reason' => 'renewal', 'slot' => $this->slotOn($this->pastWorkingDay(20), 4), 'outcome' => 'ready', 'early' => false, 'agent' => $this->agents[2], 'pickup' => 'booked', 'notify' => true]);
+        $this->createDossier(['citizen' => $first, 'type' => 'driving_license', 'reason' => 'renewal', 'slot' => $this->slotOn($this->pastWorkingDay(6), 2), 'outcome' => 'processing', 'agent' => $this->agents[2]]);
         $this->createDossier(['citizen' => $first, 'type' => 'passport', 'reason' => 'first_time', 'slot' => $this->slotOn($this->dayOffset(6), 5), 'outcome' => 'upcoming']);
-        $this->createDossier(['citizen' => $second, 'type' => 'passport', 'reason' => 'renewal', 'slot' => $this->slotOn($this->dayOffset(-15), 3), 'outcome' => 'ready', 'agent' => $this->agents[3], 'pickup' => 'none']);
+        $this->createDossier(['citizen' => $second, 'type' => 'passport', 'reason' => 'renewal', 'slot' => $this->slotOn($this->pastWorkingDay(17), 3), 'outcome' => 'ready', 'early' => false, 'agent' => $this->agents[3], 'pickup' => 'none', 'notify' => true]);
         $this->createDossier(['citizen' => $second, 'type' => 'identity_card', 'reason' => 'first_time', 'slot' => $this->slotOn($this->dayOffset(4), 8), 'outcome' => 'upcoming']);
+    }
+
+    /** يوم عمل غير مغلق قبل $days يومًا تقريبًا (يرجع إلى الوراء حتى يجد واحدًا له فترات) */
+    private function pastWorkingDay(int $days): string
+    {
+        $d = $this->now->copy()->startOfDay()->subDays($days);
+        while (! isset($this->slotsByDate[$d->toDateString()]) || isset($this->closedDays[$d->toDateString()])) {
+            $d->subDay();
+        }
+
+        return $d->toDateString();
     }
 
     /* ======================================================================
@@ -676,21 +761,27 @@ class DemoDataBuilder
 
                 $slotEnd = $this->slotEnd($slotId);
                 $past = $slotEnd->copy()->addMinutes(10)->lt($this->now);
-                $recent = $offset >= -3;
+                $early = null;
+
+                // نحو 8% من المواعيد أُلغيت: ملفاتها حُذفت مع الإلغاء، فلا تظهر في العرض
+                if ($this->chance($past ? 0.09 : 0.06)) {
+                    continue;
+                }
 
                 if ($past) {
                     $r = mt_rand(0, 999) / 1000;
+                    $daysAgo = -$offset;
 
-                    if ($r < 0.09) {
-                        $outcome = 'cancelled';
-                    } elseif ($r < 0.19) {
+                    if ($r < 0.10) {
                         $outcome = ($offset >= -12 && $offset < 0 && $revertBudget > 0 && ($revertBudget === 2 || $this->chance(0.35))) ? 'absent_reverted' : 'absent';
                         if ($outcome === 'absent_reverted') {
                             $revertBudget--;
                         }
-                    } elseif ($recent) {
+                    } elseif ($daysAgo < $this->readyAfterDays) {
+                        // قبل مرور المدة: أغلبها قيد الإنجاز، وبعضها جعله العون جاهزًا مبكرًا
                         $q = mt_rand(0, 999) / 1000;
-                        $outcome = $q < 0.22 ? 'processing' : ($q < 0.36 ? 'received' : 'ready');
+                        $outcome = $q < ($daysAgo <= 2 ? 0.40 : 0.12) ? 'received' : ($q < 0.80 ? 'processing' : 'ready');
+                        $early = true;
                     } else {
                         $outcome = 'ready';
                     }
@@ -704,14 +795,14 @@ class DemoDataBuilder
                         }
                     }
                 } else {
-                    $r = mt_rand(0, 999) / 1000;
-                    $outcome = $r < 0.06 ? 'cancelled' : 'upcoming';
+                    $outcome = 'upcoming';
                     $agent = null;
                 }
 
-                $id = $this->createDossier([
+                $id = $this->createDossier(array_filter([
                     'citizen' => $citizenId, 'type' => $type, 'reason' => $reason, 'slot' => $slotId, 'outcome' => $outcome, 'agent' => $agent,
-                ]);
+                    'early' => $early,
+                ], fn ($v) => $v !== null));
 
                 // تصحيح تاريخ ميلاد من العون على ثلاثة ملفات حضرها أصحابها
                 if ($birthBudget > 0 && $offset >= -30 && $offset < 0 && in_array($outcome, ['ready', 'processing'], true) && $this->chance(0.04)) {
@@ -721,26 +812,10 @@ class DemoDataBuilder
             }
         }
 
-        // يوم قادم مغلق: مواعيد حُجزت ثم أُلغيت إداريًا
+        // يوم قادم مغلق: أُلغيت مواعيده الثلاثة إداريًا وحُذفت ملفاتها (يبقى سطر الإغلاق في سجل النشاط)
         $closedFuture = collect(array_keys($this->closedDays))->first(fn ($d) => $d > $this->now->toDateString());
         if ($closedFuture) {
-            $closureAt = $this->now->copy()->subHours(5);
-            $count = 0;
-
-            foreach (range(1, 3) as $i) {
-                $slotId = $this->freeSlot($closedFuture);
-                $type = $this->weightedType();
-                $citizenId = $this->availableCitizen($type);
-
-                if ($slotId === null || $citizenId === null) {
-                    continue;
-                }
-
-                $this->createDossier(['citizen' => $citizenId, 'type' => $type, 'reason' => $this->weightedReason($type), 'slot' => $slotId, 'outcome' => 'cancelled_closure', 'closureAt' => $closureAt, 'bookedAt' => $this->now->copy()->subDays(6)]);
-                $count++;
-            }
-
-            $this->act($closureAt, $this->adminId, 'day_closed', 'closed_day', null, null, null, $this->closedDays[$closedFuture], ['date' => $closedFuture, 'cancelled_appointments' => $count]);
+            $this->act($this->now->copy()->subHours(5), $this->adminId, 'day_closed', 'closed_day', null, null, null, $this->closedDays[$closedFuture], ['date' => $closedFuture, 'cancelled_appointments' => 3]);
         }
 
         // أيام مغلقة ماضية
@@ -895,6 +970,8 @@ class DemoDataBuilder
 
             usort($this->activity, fn ($a, $b) => strcmp($a['created_at'], $b['created_at']));
             $this->insertChunks('activity_logs', $this->activity);
+
+            $this->insertChunks('notifications', $this->notifications);
         });
     }
 
