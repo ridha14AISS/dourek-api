@@ -20,7 +20,7 @@ class AuthController extends Controller
     public function register(RegisterRequest $request): JsonResponse
     {
         $user = new User(
-            $request->safe()->only(['first_name', 'last_name', 'birth_date', 'phone', 'password'])
+            $request->safe()->only(['first_name', 'last_name', 'birth_date', 'phone', 'email', 'password'])
             + ProfileController::residenceAttributes($request->validated())
         );
         $user->role = UserRole::Citizen;
@@ -62,7 +62,7 @@ class AuthController extends Controller
         }
 
         if (str_contains($login, '@')) {
-            return User::where('email', $login)->first();
+            return User::where('email', strtolower($login))->first();
         }
 
         $phone = Phone::normalize($login);

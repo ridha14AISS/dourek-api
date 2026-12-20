@@ -19,6 +19,10 @@ class RegisterRequest extends FormRequest
     /** الرقم يُوحَّد قبل التحقق حتى لا يُسجَّل الرقم نفسه بصيغتين */
     protected function prepareForValidation(): void
     {
+        // البريد اختياري: يُوحَّد بأحرف صغيرة، والفارغ يُعدّ غير موجود
+        $email = strtolower(trim((string) $this->input('email', '')));
+        $this->merge(['email' => $email !== '' ? $email : null]);
+
         if ($this->filled('phone')) {
             $this->merge(['phone' => Phone::normalize((string) $this->input('phone')) ?? $this->input('phone')]);
         }
@@ -34,6 +38,7 @@ class RegisterRequest extends FormRequest
             'commune_id'  => ['required', 'integer'],
             'phone'      => ['required', 'regex:' . Phone::PATTERN, 'unique:users,phone'],
             'password'   => ['required', 'string', 'min:8', 'confirmed'],
+            'email'      => ['nullable', 'email:rfc', 'max:255', 'unique:users,email'],
         ];
     }
 
@@ -43,6 +48,8 @@ class RegisterRequest extends FormRequest
             'phone.required' => 'رقم الهاتف مطلوب، وستدخل به إلى حسابك.',
             'phone.regex'    => 'رقم الهاتف غير صالح (مثال: 0550123456).',
             'phone.unique'   => 'رقم الهاتف هذا مسجّل في حساب آخر.',
+            'email.email'    => 'البريد الإلكتروني غير صالح (مثال: name@gmail.com).',
+            'email.unique'   => 'هذا البريد مسجّل في حساب آخر.',
             'birth_date.required'  => 'تاريخ الميلاد مطلوب.',
             'birth_date.before'    => 'تاريخ الميلاد يجب أن يكون قبل اليوم.',
             'birth_date.after'     => 'تاريخ الميلاد يجب أن يكون بعد 1900.',

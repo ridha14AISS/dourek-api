@@ -23,6 +23,11 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
+        if ($request->has('email')) {
+            $email = strtolower(trim((string) $request->input('email', '')));
+            $request->merge(['email' => $email !== '' ? $email : null]);
+        }
+
         if ($request->filled('phone')) {
             $request->merge(['phone' => Phone::normalize((string) $request->input('phone')) ?? $request->input('phone')]);
         }
@@ -32,10 +37,14 @@ class ProfileController extends Controller
             'wilaya_code' => ['sometimes', 'required', 'digits:2', 'between:1,58'],
             'commune_id'  => ['sometimes', 'required', 'integer'],
             'phone'       => ['sometimes', 'required', 'regex:' . Phone::PATTERN, Rule::unique('users', 'phone')->ignore($user->id)],
+            // البريد اختياري: إرسال قيمة فارغة يحذفه (فتتوقف رسائل البريد)
+            'email'       => ['sometimes', 'nullable', 'email:rfc', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
         ], [
             'phone.required'       => 'رقم الهاتف مطلوب.',
             'phone.regex'          => 'رقم الهاتف غير صالح (مثال: 0550123456).',
             'phone.unique'         => 'رقم الهاتف هذا مسجّل في حساب آخر.',
+            'email.email'          => 'البريد الإلكتروني غير صالح (مثال: name@gmail.com).',
+            'email.unique'         => 'هذا البريد مسجّل في حساب آخر.',
             'birth_date.required'  => 'تاريخ الميلاد مطلوب.',
             'birth_date.before'    => 'تاريخ الميلاد يجب أن يكون قبل اليوم.',
             'birth_date.after'     => 'تاريخ الميلاد يجب أن يكون بعد 1900.',
@@ -60,6 +69,10 @@ class ProfileController extends Controller
 
         if (array_key_exists('phone', $data)) {
             $changes['phone'] = $data['phone'];
+        }
+
+        if (array_key_exists('email', $data)) {
+            $changes['email'] = $data['email'];
         }
 
         if ($changes) {
