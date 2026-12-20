@@ -43,6 +43,7 @@ Route::post('/appointments/{appointment}/cancel-signed', [CitizenAppointmentCont
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::get('/sync', [AuthController::class, 'sync'])->middleware('throttle:sync');
 
         // المواطن فقط
     Route::middleware('role:citizen')->prefix('citizen')->group(function () {

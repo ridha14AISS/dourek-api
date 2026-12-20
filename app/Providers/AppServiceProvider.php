@@ -49,6 +49,15 @@ class AppServiceProvider extends ServiceProvider
         User::observe(AgentAccountObserver::class);
         ClosedDay::observe(ClosedDayActivityObserver::class);
 
+        // المزامنة بين الأجهزة: أي حفظ أو حذف يغيّر «بصمة» الأعوان والمدير فتتحدث شاشاتهم المفتوحة
+        foreach (\App\Support\SyncStamp::watchedModels() as $model) {
+            $model::saved(fn () => \App\Support\SyncStamp::bump());
+            $model::deleted(fn () => \App\Support\SyncStamp::bump());
+        }
+
+        // المزامنة: كل جهاز مفتوح يسأل كل بضع ثوانٍ (وعند العودة إلى الصفحة)؛ سقف واسع لكل حساب
+        RateLimiter::for('sync', fn (Request $request) => Limit::perMinute(120)->by('sync:'.($request->user()?->id ?: $request->ip())));
+
         // الدخول: عدّاد لكل حساب مع IP، وسقف أوسع للـ IP كله
         RateLimiter::for('login', function (Request $request) {
             // الهاتف نفسه بصيغ مختلفة يشترك في عدّاد واحد

@@ -86,4 +86,13 @@ class AuthController extends Controller
     {
         return new UserResource($request->user());
     }
+
+    /**
+     * بصمة حالة الحساب: الأجهزة المفتوحة تسألها كل بضع ثوانٍ، وتعيد تحميل بياناتها إذا تغيرت
+     * (تغيير حدث من جهاز آخر أو من العون أو من المجدول).
+     */
+    public function sync(Request $request): JsonResponse
+    {
+        return response()->json(['stamp' => \App\Support\SyncStamp::for($request->user())]);
+    }
 }
