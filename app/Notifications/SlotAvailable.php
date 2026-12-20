@@ -3,16 +3,14 @@
 namespace App\Notifications;
 
 use App\Models\TimeSlot;
+use App\Notifications\Concerns\PushesToPhone;
 use Illuminate\Notifications\Notification;
 
 class SlotAvailable extends Notification
 {
+    use PushesToPhone;
     public function __construct(private TimeSlot $timeSlot) {}
 
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toArray(object $notifiable): array
     {

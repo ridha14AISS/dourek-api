@@ -4,16 +4,14 @@ namespace App\Notifications;
 
 use App\Enums\DocumentType;
 use App\Models\Appointment;
+use App\Notifications\Concerns\PushesToPhone;
 use Illuminate\Notifications\Notification;
 
 class AppointmentMissed extends Notification
 {
+    use PushesToPhone;
     public function __construct(private Appointment $appointment) {}
 
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toArray(object $notifiable): array
     {

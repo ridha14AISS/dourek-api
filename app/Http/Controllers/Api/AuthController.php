@@ -72,6 +72,11 @@ class AuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
+        // جهاز هذه الجلسة لا يستقبل إشعارات الحساب بعد الخروج (قد يدخل منه شخص آخر)
+        if (is_string($endpoint = $request->input('push_endpoint')) && $endpoint !== '') {
+            $request->user()->deletePushSubscription($endpoint);
+        }
+
         $request->user()->currentAccessToken()->delete();
 
         return response()->json(['message' => 'تم تسجيل الخروج.']);

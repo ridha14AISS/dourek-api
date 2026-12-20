@@ -5,10 +5,12 @@ namespace App\Notifications;
 use App\Enums\DocumentType;
 use App\Enums\DossierStatus;
 use App\Models\Dossier;
+use App\Notifications\Concerns\PushesToPhone;
 use Illuminate\Notifications\Notification;
 
 class DossierStatusChanged extends Notification
 {
+    use PushesToPhone;
     public function __construct(
         private Dossier $dossier,
         private DossierStatus $from,
@@ -16,10 +18,6 @@ class DossierStatusChanged extends Notification
         private ?string $note = null,
     ) {}
 
-    public function via(object $notifiable): array
-    {
-        return ['database'];
-    }
 
     public function toArray(object $notifiable): array
     {

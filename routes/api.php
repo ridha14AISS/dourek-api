@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\Citizen\NotificationController as CitizenNotificati
 use App\Http\Controllers\Api\Citizen\ProfileController as CitizenProfileController;
 use App\Http\Controllers\Api\Citizen\SlotController;
 use App\Http\Controllers\Api\Citizen\WaitlistController as CitizenWaitlistController;
+use App\Http\Controllers\Api\Citizen\PushController as CitizenPushController;
 use App\Http\Controllers\Api\PublicStatsController;
 use App\Http\Controllers\Api\RequirementController;
 use App\Http\Controllers\Api\TrackController;
@@ -62,6 +63,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/notifications/{id}/read', [CitizenNotificationController::class, 'read']);
         Route::get('/waitlist', [CitizenWaitlistController::class, 'index']);
         Route::post('/waitlist', [CitizenWaitlistController::class, 'store']);
+        Route::get('/push', [CitizenPushController::class, 'show']);
+        Route::post('/push/subscriptions', [CitizenPushController::class, 'store']);
+        Route::delete('/push/subscriptions', [CitizenPushController::class, 'destroy']);
+        Route::post('/push/test', [CitizenPushController::class, 'test'])->middleware('throttle:5,1');
         Route::delete('/waitlist/{waitlistEntry}', [CitizenWaitlistController::class, 'destroy']);
     });
 
