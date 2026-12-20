@@ -60,6 +60,7 @@ class DemoDataBuilder
     private array $activity = [];
     private array $activeNow = [];    // "citizen|type" => true
     private array $notifications = [];
+    private array $warnings = [];
     private int $readyAfterDays = 15;
 
     private int $nextUserId = 1;
@@ -87,6 +88,7 @@ class DemoDataBuilder
 
         ($this->report)('الملفات والمواعيد وسجل الحالات وسجل النشاط');
         $this->buildScriptedCitizens();
+        $this->buildScriptedWarning();
         $this->buildGenericDossiers();
         $this->buildAdminEvents();
         $this->settleCitizens();
@@ -104,6 +106,7 @@ class DemoDataBuilder
             'سجل حالات الملفات' => count($this->statusLogs),
             'سجل نشاط الأعوان' => count($this->activity),
             'الإشعارات' => count($this->notifications),
+            'الإنذارات' => count($this->warnings),
         ];
     }
 
@@ -620,6 +623,48 @@ class DemoDataBuilder
     }
 
     /** إشعار «وثيقتك جاهزة» كما يرسله التطبيق (DossierStatusChanged) */
+    /**
+     * سلمى ألغت قبل 20 يومًا موعد إيداع قبل وقته بأقل من 24 ساعة: إنذار واحد (1 من 3)
+     * يظهر في شريط «فضائي» وفي إشعاراتها. ملف ذلك الموعد حُذف مع الإلغاء، كما في التطبيق.
+     */
+    private function buildScriptedWarning(): void
+    {
+        $citizenId = $this->citizenIds[1];
+        $cancelledAt = $this->now->copy()->subDays(20)->setTime(19, 40);
+        $startsAt = $cancelledAt->copy()->addDay()->setTime(9, 0);
+        $receipt = sprintf('DRK-%s-%06d', $cancelledAt->format('Y'), 990001);
+        $policy = User::penaltyPolicy();
+
+        $this->warnings[] = [
+            'user_id' => $citizenId, 'reason' => 'late_cancellation',
+            'appointment_starts_at' => $startsAt->toDateTimeString(),
+            'document_type' => 'driving_license', 'receipt_number' => $receipt,
+            'created_at' => $cancelledAt->toDateTimeString(),
+        ];
+
+        $at = $cancelledAt->toDateTimeString();
+        $this->notifications[] = [
+            'id' => (string) Str::uuid(),
+            'type' => 'App\\Notifications\\LateCancellationWarning',
+            'notifiable_type' => (new User)->getMorphClass(),
+            'notifiable_id' => $citizenId,
+            'data' => json_encode([
+                'type' => 'booking_warning',
+                'title' => "إنذار 1 من {$policy['max_absences']}: إلغاء متأخر",
+                'message' => 'ألغيت موعد رخصة السياقة ('.$startsAt->toDateString().' الساعة 09:00) قبل أقل من 24 ساعة من وقته، فسُجّل عليك إنذار. '
+                    ."عند بلوغ {$policy['max_absences']} إنذارات (مع حالات الغياب) خلال {$policy['window_months']} أشهر يُمنع الحجز {$policy['block_days']} يومًا. ألغِ مبكرًا لتتجنب الإنذار.",
+                'dossier_id' => null,
+                'appointment_id' => null,
+                'receipt_number' => $receipt,
+                'document_type' => 'driving_license',
+                'warnings' => 1,
+                'blocked_until' => null,
+                'action' => 'rebook',
+            ], JSON_UNESCAPED_UNICODE),
+            'read_at' => $at, 'created_at' => $at, 'updated_at' => $at,
+        ];
+    }
+
     private function notifyReady(int $dossierId): void
     {
         $d = $this->dossiers[$dossierId];
@@ -972,6 +1017,7 @@ class DemoDataBuilder
             $this->insertChunks('activity_logs', $this->activity);
 
             $this->insertChunks('notifications', $this->notifications);
+            $this->insertChunks('booking_warnings', $this->warnings);
         });
     }
 
