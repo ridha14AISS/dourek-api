@@ -39,12 +39,22 @@ class AppointmentMissed extends Notification
         return [
             'type'           => 'appointment_missed',
             'title'          => 'فاتك موعدك',
-            'message'        => "لم تحضر في موعدك بتاريخ {$date} الساعة {$time} ({$type->label()}). هل تريد حجز موعد جديد؟",
+            'message'        => "لم تحضر في موعدك بتاريخ {$date} الساعة {$time} ({$type->label()}). يُحتسب هذا الغياب إنذارًا{$this->strikeNote($notifiable)}. هل تريد حجز موعد جديد؟",
             'dossier_id'     => $dossier->id,
             'appointment_id' => $this->appointment->id,
             'receipt_number' => $dossier->receipt_number,
             'document_type'  => $type->value,
             'action'         => 'rebook',
         ];
+    }
+
+    /** « (إنذار 2 من 3)» بحسب سياسة الإنذارات */
+    private function strikeNote(object $notifiable): string
+    {
+        if (! $notifiable instanceof \App\Models\User) {
+            return '';
+        }
+
+        return ' (إنذار '.$notifiable->strikes()->count().' من '.\App\Models\User::penaltyPolicy()['max_absences'].')';
     }
 }

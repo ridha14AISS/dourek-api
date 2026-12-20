@@ -10,11 +10,13 @@ use App\Enums\DossierStatus;
 use App\Enums\RequestReason;
 use App\Events\AppointmentCancelled;
 use App\Models\Appointment;
+use App\Models\BookingWarning;
 use App\Models\ClosedDay;
 use App\Models\Dossier;
 use App\Models\TimeSlot;
 use App\Models\User;
 use App\Models\WaitlistEntry;
+use App\Notifications\LateCancellationWarning;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -39,11 +41,11 @@ class BookingService
                 $this->fail('profile', 'اختر ولايتك وبلديتك في حسابك قبل الحجز.');
             }
 
-            // سياسة الغياب المتكرر: منع الحجز مؤقتًا إذا بلغ الحد الأقصى للغياب غير المعذور
+            // سياسة الإنذارات: الغياب غير المعذور والإلغاء المتأخر يُحتسبان معًا
             if ($blockedUntil = $citizen->bookingBlockedUntil()) {
                 $this->fail(
                     'time_slot_id',
-                    'تم تعليق الحجز مؤقتًا حتى تاريخ ' . $blockedUntil->format('Y-m-d') . ' بسبب تكرار الغياب عن المواعيد المحجوزة.'
+                    'تم تعليق الحجز مؤقتًا حتى تاريخ ' . $blockedUntil->format('Y-m-d') . ' بسبب تكرار الإنذارات (غياب عن المواعيد أو إلغاء متأخر).'
                 );
             }
 
@@ -170,30 +172,64 @@ class BookingService
         });
     }
 
+    /** الإنذار الذي سجّله آخر إلغاء (أو null)، ليعرضه المتحكم للمواطن */
+    public ?BookingWarning $lastWarning = null;
+
     /**
-     * إلغاء المواطن لموعده (RG07: قبل 24 ساعة على الأقل).
-     * إلغاء موعد الإيداع يحذف الملف نهائيًا؛ إلغاء موعد الاستلام يُبقي الوثيقة جاهزة.
+     * إلغاء المواطن لموعده، في أي وقت قبل بدايته (RG07).
+     * - موعد الإيداع: يُحذف الملف نهائيًا؛ وإن كان الإلغاء متأخرًا (أقل من 24 ساعة) يُسجَّل إنذار
+     *   يُحتسب مع الغيابات (3 خلال 6 أشهر = منع الحجز 14 يومًا) ويُرسل إشعار بذلك.
+     * - موعد الاستلام: تبقى الوثيقة جاهزة، بلا إنذار.
      */
-    public function cancel(Appointment $appointment, User $citizen): Appointment
+    public function cancel(Appointment $appointment, User $citizen, string $note = 'إلغاء من طرف المواطن'): Appointment
     {
-        $cancelled = DB::transaction(function () use ($appointment, $citizen) {
+        $this->lastWarning = null;
+
+        [$cancelled, $warning] = DB::transaction(function () use ($appointment, $citizen, $note) {
             $appointment = $this->lockModifiable($appointment->id);
+            $warning = $this->isLateCancellation($appointment)
+                ? BookingWarning::create([
+                    'user_id'               => $citizen->id,
+                    'reason'                => 'late_cancellation',
+                    'appointment_starts_at' => $appointment->timeSlot->startsAt(),
+                    'document_type'         => $appointment->dossier->document_type->value,
+                    'receipt_number'        => $appointment->dossier->receipt_number,
+                ])
+                : null;
 
             $appointment->update(['status' => AppointmentStatus::Cancelled]);
-            $this->afterCancellation($appointment, $citizen, 'إلغاء من طرف المواطن');
+            $this->afterCancellation($appointment, $citizen, $warning ? "{$note} (إلغاء متأخر: إنذار)" : $note);
 
             $appointment->refresh()->load(['dossier', 'timeSlot']);
             $this->discardCancelledDeposit($appointment);
 
-            return $appointment;
+            return [$appointment, $warning];
         });
 
         AppointmentCancelled::dispatch($cancelled);
 
+        if ($warning) {
+            $this->lastWarning = $warning;
+
+            // بعد نجاح المعاملة: تعثّر الإشعار لا يُلغي الإلغاء
+            try {
+                $citizen->notify(new LateCancellationWarning($warning));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
         return $cancelled;
     }
 
-    /** تأجيل الموعد إلى فترة أخرى (RG07 + RG03 + RG04) */
+    /** إلغاء موعد إيداع قبل أقل من late_cancel_hours من وقته */
+    public function isLateCancellation(Appointment $appointment): bool
+    {
+        return ! $appointment->isPickup()
+            && $appointment->timeSlot->startsAt()->lt(now()->addHours((int) config('appointments.late_cancel_hours', 24)));
+    }
+
+    /** تأجيل الموعد إلى فترة أخرى في أي وقت قبل بدايته، بلا إنذار (RG07 + RG03 + RG04) */
     public function reschedule(Appointment $appointment, int $newSlotId, User $citizen): Appointment
     {
         return DB::transaction(function () use ($appointment, $newSlotId, $citizen) {
@@ -327,9 +363,9 @@ class BookingService
             $this->fail('appointment', 'لا يمكن تعديل هذا الموعد في حالته الحالية.');
         }
 
-        // RG07
-        if ($appointment->timeSlot->startsAt()->lt(now()->addHours(24))) {
-            $this->fail('appointment', 'لا يمكن الإلغاء أو التأجيل قبل أقل من 24 ساعة من الموعد.');
+        // RG07: الإلغاء والتأجيل متاحان ما دام الموعد لم يبدأ (الإلغاء المتأخر يُسجَّل إنذارًا)
+        if ($appointment->timeSlot->startsAt()->lte(now())) {
+            $this->fail('appointment', 'لا يمكن إلغاء أو تأجيل موعد بدأ أو فات وقته.');
         }
 
         return $appointment;

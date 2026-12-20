@@ -77,36 +77,73 @@ class User extends Authenticatable
         return $this->hasMany(WaitlistEntry::class);
     }
 
-    /**
-     * يتحقق مما إذا كان المواطن محظورًا مؤقتًا من الحجز بسبب تكرار الغياب غير المعذور.
-     * تُحتسب مواعيد الإيداع فقط: فوات موعد الاستلام لا يُعاقَب عليه (الوثيقة تبقى بانتظاره).
-     */
-    public function bookingBlockedUntil(): ?Carbon
+    public function bookingWarnings(): HasMany
     {
-        $cfg = config('appointments.penalty', [
-            'max_absences'  => 3,
-            'window_months' => 6,
-            'block_days'    => 14,
-        ]);
+        return $this->hasMany(BookingWarning::class);
+    }
+
+    /** @return array{max_absences:int, window_months:int, block_days:int} */
+    public static function penaltyPolicy(): array
+    {
+        $cfg = config('appointments.penalty', []);
+
+        return [
+            'max_absences'  => (int) ($cfg['max_absences'] ?? 3),
+            'window_months' => (int) ($cfg['window_months'] ?? 6),
+            'block_days'    => (int) ($cfg['block_days'] ?? 14),
+        ];
+    }
+
+    /**
+     * أحدث الإنذارات خلال مدة السياسة، الأحدث أولًا (توقيت كل إنذار):
+     * - غياب غير معذور عن موعد إيداع (فوات موعد الاستلام لا يُعاقَب عليه، فالوثيقة تبقى بانتظاره)؛
+     * - إلغاء متأخر لموعد إيداع (سجلّ booking_warnings، لأن الإلغاء يحذف الموعد نفسه).
+     *
+     * @return \Illuminate\Support\Collection<int, Carbon>
+     */
+    public function strikes(?int $limit = null): \Illuminate\Support\Collection
+    {
+        $policy = self::penaltyPolicy();
+        $since  = now()->subMonths($policy['window_months']);
+        $limit ??= $policy['max_absences'];
 
         $missed = $this->appointments()
-            ->select('appointments.*')
             ->join('time_slots', 'time_slots.id', '=', 'appointments.time_slot_id')
             ->where('appointments.kind', AppointmentKind::Deposit->value)
             ->where('appointments.status', AppointmentStatus::Missed->value)
             ->whereNull('appointments.excused_at')
-            ->where('time_slots.ends_at', '>=', now()->subMonths((int) $cfg['window_months']))
+            ->where('time_slots.ends_at', '>=', $since)
             ->orderByDesc('time_slots.ends_at')
-            ->limit((int) $cfg['max_absences'])
-            ->with('timeSlot')
-            ->get();
+            ->limit($limit)
+            ->pluck('time_slots.ends_at');
 
-        if ($missed->count() < (int) $cfg['max_absences']) {
+        $warnings = $this->bookingWarnings()
+            ->where('created_at', '>=', $since)
+            ->orderByDesc('created_at')
+            ->limit($limit)
+            ->pluck('created_at');
+
+        return $missed->merge($warnings)
+            ->map(fn ($at) => Carbon::parse($at))
+            ->sortDesc()
+            ->values()
+            ->take($limit);
+    }
+
+    /**
+     * يتحقق مما إذا كان المواطن محظورًا مؤقتًا من الحجز: max_absences إنذارات
+     * (غياب غير معذور أو إلغاء متأخر) خلال window_months = منع block_days من آخر إنذار.
+     */
+    public function bookingBlockedUntil(): ?Carbon
+    {
+        $policy  = self::penaltyPolicy();
+        $strikes = $this->strikes();
+
+        if ($strikes->count() < $policy['max_absences']) {
             return null;
         }
 
-        $latestEndsAt = $missed->first()->endsAt();
-        $until        = $latestEndsAt->copy()->addDays((int) $cfg['block_days']);
+        $until = $strikes->first()->copy()->addDays($policy['block_days']);
 
         return $until->isFuture() ? $until : null;
     }

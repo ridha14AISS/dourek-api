@@ -29,7 +29,7 @@ flowchart LR
         UC3("حجز موعد استخراج وثيقة (إيداع الملف)")
         UC4("معرفة الوثائق المطلوبة")
         UC5("حجز موعد استلام وثيقة جاهزة")
-        UC6("إلغاء / تأجيل موعد (قبل 24 ساعة)")
+        UC6("إلغاء / تأجيل موعد في أي وقت قبل بدايته (الإلغاء المتأخر = إنذار)")
         UC7("تحميل وصل PDF برمز QR")
         UC8("قائمة انتظار فترة ممتلئة")
         UC9("الإشعارات")
@@ -187,6 +187,16 @@ classDiagram
         +offered_at: datetime?
     }
 
+    class BookingWarning {
+        +id: bigint
+        +user_id: FK User
+        +reason: late_cancellation
+        +appointment_starts_at: datetime
+        +document_type: string?
+        +receipt_number: string?
+        +created_at: datetime
+    }
+
     class ClosedDay {
         +id: bigint
         +closed_date: date «unique»
@@ -224,6 +234,7 @@ classDiagram
     User "0..1" --> "0..*" Appointment : checked_in_by (عون)
     Dossier "1" --> "0..*" DossierStatusLog
     User "0..1" --> "0..*" DossierStatusLog : changed_by
+    User "1" --> "0..*" BookingWarning : إنذارات (إلغاء متأخر)
     User "1" --> "0..*" WaitlistEntry
     TimeSlot "1" --> "0..*" WaitlistEntry
     User "0..1" --> "0..*" ActivityLog : actor
@@ -450,6 +461,7 @@ erDiagram
     users |o--o{ appointments : "checked_in_by"
     dossiers ||--o{ dossier_status_logs : "dossier_id"
     users |o--o{ dossier_status_logs : "changed_by"
+    users ||--o{ booking_warnings : "user_id"
     users ||--o{ waitlist_entries : "user_id"
     time_slots ||--o{ waitlist_entries : "time_slot_id"
     users |o--o{ activity_logs : "actor_id"
@@ -514,6 +526,15 @@ erDiagram
         varchar to_status
         bigint changed_by FK "nullable"
         text note "nullable"
+    }
+    booking_warnings {
+        bigint id PK
+        bigint user_id FK "INDEX(user_id,created_at)"
+        varchar reason "late_cancellation"
+        datetime appointment_starts_at
+        varchar document_type "nullable"
+        varchar receipt_number "nullable"
+        timestamp created_at
     }
     closed_days {
         bigint id PK
@@ -593,9 +614,9 @@ stateDiagram-v2
 ```mermaid
 stateDiagram-v2
     [*] --> booked : حجز (إيداع أو استلام)
-    booked --> booked : تأجيل إلى فترة أخرى (قبل 24 ساعة)
+    booked --> booked : تأجيل إلى فترة أخرى (أي وقت قبل البداية)
     booked --> attended : مسح QR عند الشباك
-    booked --> cancelled : إلغاء المواطن (قبل 24 ساعة) / إغلاق اليوم
+    booked --> cancelled : إلغاء المواطن (أي وقت قبل البداية) / إغلاق اليوم
     booked --> missed : انتهت الفترة + 10 دقائق سماح
     missed --> attended : العون يلغي الغياب
     missed --> booked : إعادة حجز موعد استلام (نفس السطر، QR جديد)
@@ -603,7 +624,8 @@ stateDiagram-v2
     attended --> [*]
 
     note right of missed
-        3 غيابات إيداع غير معذورة خلال 6 أشهر
+        3 إنذارات خلال 6 أشهر (غياب إيداع غير معذور
+        أو إلغاء إيداع قبل أقل من 24 ساعة)
         = منع الحجز 14 يومًا (الاستلام لا يُحتسب)
     end note
 ```
@@ -744,7 +766,7 @@ sequenceDiagram
     actor O as منتظرون (أول 3)
 
     C->>A: POST /api/citizen/appointments/{id}/cancel
-    A->>B: cancel() — مسموح حتى 24 ساعة قبل الموعد
+    A->>B: cancel() — مسموح في أي وقت قبل الموعد؛ قبل أقل من 24 ساعة: BookingWarning + إشعار LateCancellationWarning
     B->>B: appointment = cancelled
     alt موعد إيداع
         B->>B: DossierPurger: حذف الملف نهائيًا (المواعيد، السجل، الإشعارات)
@@ -857,11 +879,11 @@ flowchart TB
 | RG02 | لا ملفين نشطين لنفس نوع الوثيقة للمواطن نفسه |
 | RG03 | لا حجز في فترة امتلأت سعتها (قفل FOR UPDATE على الفترة) |
 | RG04 | الحجز من الغد فصاعدًا، لا في اليوم نفسه، ولا في يوم مغلق |
-| RG07 | الإلغاء والتأجيل مسموحان حتى 24 ساعة قبل الموعد |
+| RG07 | الإلغاء والتأجيل مسموحان في أي وقت قبل بداية الموعد؛ إلغاء موعد إيداع قبل أقل من 24 ساعة يُسجَّل إنذارًا (التأجيل بلا إنذار) |
 | — | إلغاء موعد الإيداع (من المواطن أو بإغلاق المدير لليوم) يحذف الملف نهائيًا؛ إلغاء موعد الاستلام يُبقي الوثيقة جاهزة |
 | — | مسح QR يقبل مواعيد اليوم فقط |
 | — | الغياب يُسجَّل بعد نهاية الفترة + 10 دقائق |
-| — | 3 غيابات إيداع غير معذورة في 6 أشهر ⇒ منع الحجز 14 يومًا |
+| — | 3 إنذارات في 6 أشهر (غياب إيداع غير معذور أو إلغاء متأخر) ⇒ منع الحجز 14 يومًا |
 | — | حصة التلاميذ (بطاقة تعريف، أول مرة، مقبل على BEM) تُحجز لهم حتى 48 ساعة قبل الفترة ثم تُفرَج للجميع |
 | — | الوثيقة تصبح جاهزة تلقائيًا بعد 15 يومًا من الإيداع (`DOCUMENT_READY_AFTER_DAYS`) |
 | — | موعد الاستلام يشارك سعة الفترة ولا يُحتسب في حصة التلاميذ، ولا عقوبة على فواته |

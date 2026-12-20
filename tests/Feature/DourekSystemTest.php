@@ -184,8 +184,8 @@ class DourekSystemTest extends TestCase
         ]);
     }
 
-    /** RG07: الإلغاء مسموح قبل 24 ساعة وممنوع في أقل من 24 ساعة */
-    public function test_rg07_cancel_requires_at_least_24_hours_notice(): void
+    /** RG07: الإلغاء متاح في أي وقت قبل الموعد، وقبل أقل من 24 ساعة يُسجَّل إنذارًا */
+    public function test_rg07_late_cancel_is_allowed_with_a_warning(): void
     {
         $citizen     = $this->createCitizen();
         $slotFar     = $this->createFutureSlot(4, 5);
@@ -210,7 +210,10 @@ class DourekSystemTest extends TestCase
 
         Sanctum::actingAs($citizen);
         $this->postJson("/api/citizen/appointments/{$appointment->id}/cancel")
-            ->assertStatus(422);
+            ->assertOk()
+            ->assertJsonPath('warning.count', 1)
+            ->assertJsonPath('warning.max', 3);
+        $this->assertSame(1, $citizen->bookingWarnings()->count());
     }
 
     /** EF17 + RG06: أمر تعليم الغائبين يحول الموعد الفائت إلى غائب ويسمح بالحجز مجددًا */

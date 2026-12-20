@@ -24,6 +24,13 @@ class UserResource extends JsonResource
             'commune_name'          => $this->commune_name,
             'role'                  => $this->role->value,
             'booking_blocked_until' => $this->bookingBlockedUntil()?->toIso8601String(),
+            // الإنذارات خلال المدة (غياب غير معذور + إلغاء متأخر) للمواطن فقط
+            'warnings'              => $this->role === \App\Enums\UserRole::Citizen ? [
+                'count'         => $this->strikes()->count(),
+                'max'           => \App\Models\User::penaltyPolicy()['max_absences'],
+                'window_months' => \App\Models\User::penaltyPolicy()['window_months'],
+                'block_days'    => \App\Models\User::penaltyPolicy()['block_days'],
+            ] : null,
         ];
     }
 }
