@@ -20,7 +20,7 @@ class AuthController extends Controller
     public function register(RegisterRequest $request): JsonResponse
     {
         $user = new User(
-            $request->safe()->only(['first_name', 'last_name', 'birth_date', 'phone', 'email', 'password'])
+            $request->safe()->only(['first_name', 'last_name', 'birth_date', 'phone', 'password'])
             + ProfileController::residenceAttributes($request->validated())
         );
         $user->role = UserRole::Citizen;
@@ -61,8 +61,11 @@ class AuthController extends Controller
             return null;
         }
 
+        // البريد للأعوان والمدير فقط؛ المواطن يدخل برقم هاتفه
         if (str_contains($login, '@')) {
-            return User::where('email', strtolower($login))->first();
+            return User::where('email', strtolower($login))
+                ->where('role', '!=', \App\Enums\UserRole::Citizen->value)
+                ->first();
         }
 
         $phone = Phone::normalize($login);

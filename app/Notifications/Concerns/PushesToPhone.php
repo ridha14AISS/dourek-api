@@ -4,14 +4,12 @@ namespace App\Notifications\Concerns;
 
 use App\Enums\UserRole;
 use App\Models\User;
-use App\Notifications\Channels\QueuedMailChannel;
 use Illuminate\Notifications\Notification;
 use NotificationChannels\WebPush\WebPushChannel;
 use NotificationChannels\WebPush\WebPushMessage;
 
 /**
- * يرسل إشعار المواطن إلى هاتفه أيضًا (Web Push) إذا فعّل الإشعارات على جهاز واحد على الأقل،
- * وإلى بريده (عبر طابور المهام) إذا أضاف بريدًا وكانت إشعارات البريد مفعّلة على الخادم.
+ * يرسل إشعار المواطن إلى هاتفه أيضًا (Web Push) إذا فعّل الإشعارات على جهاز واحد على الأقل.
  * الإشعار داخل التطبيق (database) يبقى دائمًا: الهاتف إضافة لا بديل، لأن وصول Web Push غير مضمون.
  * نص الإشعار على الهاتف هو نفسه title و message من toArray().
  */
@@ -19,25 +17,9 @@ trait PushesToPhone
 {
     public function via(object $notifiable): array
     {
-        $channels = ['database'];
-
-        if (self::pushEnabledFor($notifiable)) {
-            $channels[] = WebPushChannel::class;
-        }
-        if (self::emailEnabledFor($notifiable)) {
-            $channels[] = QueuedMailChannel::class; // نسخة بريدية عبر الطابور
-        }
-
-        return $channels;
-    }
-
-    /** إشعارات البريد مفعّلة على الخادم + مواطن أضاف بريده */
-    public static function emailEnabledFor(object $notifiable): bool
-    {
-        return (bool) config('notifications.email')
-            && $notifiable instanceof User
-            && $notifiable->role === UserRole::Citizen
-            && filled($notifiable->email);
+        return self::pushEnabledFor($notifiable)
+            ? ['database', WebPushChannel::class]
+            : ['database'];
     }
 
     public static function pushConfigured(): bool

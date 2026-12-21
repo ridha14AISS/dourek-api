@@ -115,4 +115,18 @@ class PhoneLoginTest extends TestCase
         $this->postJson('/api/login', ['login' => '0550000002', 'password' => 'Secret@123'])
             ->assertOk()->assertJsonPath('user.first_name', 'قديم');
     }
+
+    public function test_citizen_email_is_not_accepted_and_email_login_is_for_staff_only(): void
+    {
+        // البريد لم يعد جزءًا من التسجيل: يُتجاهل
+        $this->postJson('/api/register', $this->registration(['email' => 'ridha@gmail.com']))
+            ->assertCreated()
+            ->assertJsonPath('user.email', null);
+
+        // حتى لو بقي بريد قديم في حساب مواطن، لا يُدخل به
+        User::where('phone', '0661234567')->update(['email' => 'ridha@gmail.com']);
+        $this->postJson('/api/login', ['login' => 'ridha@gmail.com', 'password' => 'Secret@123'])
+            ->assertStatus(422)->assertJsonValidationErrors('login');
+        $this->postJson('/api/login', ['login' => '0661234567', 'password' => 'Secret@123'])->assertOk();
+    }
 }
