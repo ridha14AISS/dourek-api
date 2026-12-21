@@ -7,9 +7,6 @@ enum ActivityAction: string
 {
     // مراجعة الملفات ومعالجتها
     // (المراجعة عن بعد وطلبات التصحيح أُلغيت مع رفع الوثائق؛ تبقى حالاتها لقراءة السجل القديم)
-    case ReviewApproved       = 'review_approved';
-    case CorrectionRequested  = 'correction_requested';
-    case CorrectionNoteEdited = 'correction_note_edited';
     case ProcessingStarted    = 'processing_started';
     case DossierReady         = 'dossier_ready';
     case DossierRejected      = 'dossier_rejected';
@@ -43,9 +40,6 @@ enum ActivityAction: string
     public function label(): string
     {
         return match ($this) {
-            self::ReviewApproved       => 'مراجعة الملف وقبوله',
-            self::CorrectionRequested  => 'طلب تصحيح',
-            self::CorrectionNoteEdited => 'تعديل ملاحظة التصحيح',
             self::ProcessingStarted    => 'بدء المعالجة',
             self::DossierReady         => 'جاهز للاستلام',
             self::DossierRejected      => 'رفض نهائي',

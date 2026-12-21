@@ -19,11 +19,11 @@ class ActivityReport
 {
     /** أعمدة الملخص: المفتاح => العملية */
     public const SUMMARY_COLUMNS = [
-        'approved'    => ActivityAction::ReviewApproved,
-        'corrections' => ActivityAction::CorrectionRequested,
-        'rejected'    => ActivityAction::DossierRejected,
-        'ready'       => ActivityAction::DossierReady,
-        'checked_in'  => ActivityAction::CheckedIn,
+        'checked_in' => ActivityAction::CheckedIn,
+        'processing' => ActivityAction::ProcessingStarted,
+        'ready'      => ActivityAction::DossierReady,
+        'rejected'   => ActivityAction::DossierRejected,
+        'delivered'  => ActivityAction::DocumentDelivered,
     ];
 
     /** أسطر الفترة التي فاعلها بشر (عون أو مدير). النظام الآلي خارج الإحصائيات دائمًا. */
@@ -94,7 +94,6 @@ class ActivityReport
     {
         $n = fn (string $key) => (int) ($count->{$key} ?? 0);
 
-        $reviewed  = $n('approved') + $n('corrections');
         $decisions = $n('rejected') + $n('ready');
 
         return [
@@ -102,15 +101,13 @@ class ActivityReport
             'name'            => $name,
             'role'            => $role,
             'is_active'       => $active,
-            'reviewed'        => $reviewed,
-            'approved'        => $n('approved'),
-            'corrections'     => $n('corrections'),
-            'rejected'        => $n('rejected'),
-            'ready'           => $n('ready'),
             'checked_in'      => $n('checked_in'),
+            'processing'      => $n('processing'),
+            'ready'           => $n('ready'),
+            'rejected'        => $n('rejected'),
+            'delivered'       => $n('delivered'),
             'total'           => $n('total'),
-            // مؤشرا جودة: null حين لا يوجد مقام
-            'correction_rate' => $reviewed > 0 ? round($n('corrections') / $reviewed, 4) : null,
+            // مؤشر جودة: null حين لا يوجد مقام
             'rejection_rate'  => $decisions > 0 ? round($n('rejected') / $decisions, 4) : null,
         ];
     }

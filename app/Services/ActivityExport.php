@@ -25,16 +25,16 @@ class ActivityExport
         $rows = $this->report->summary($period);
 
         $x = new Xlsx('الملخص');
-        $x->columns([26, 10, 13, 11, 14, 14, 15, 12, 17, 13]);
+        $x->columns([26, 10, 12, 14, 15, 14, 13, 13]);
 
         $x->row([['سجل نشاط الأعوان: الملخص', 'title']], 'title', height: 26);
         $x->row([[$this->rangeText($period), 'subtitle']], 'subtitle');
         $x->row([[$this->exportedText($exportedBy), 'subtitle']], 'subtitle');
         $x->blankRow();
 
-        $header = $x->row(['العون', 'الصفة', 'ملفات راجعها', 'قبلها', 'طلب تصحيحها', 'رفضها نهائيًا', 'جاهزة للاستلام', 'استقبلهم', 'نسبة طلبات التصحيح', 'نسبة الرفض'], 'header', height: 34);
+        $header = $x->row(['العون', 'الصفة', 'استقبلهم', 'بدأ معالجتها', 'جاهزة للاستلام', 'رفضها نهائيًا', 'سلّم الوثيقة', 'نسبة الرفض'], 'header', height: 34);
 
-        $sum = ['reviewed' => 0, 'approved' => 0, 'corrections' => 0, 'rejected' => 0, 'ready' => 0, 'checked_in' => 0];
+        $sum = ['checked_in' => 0, 'processing' => 0, 'ready' => 0, 'rejected' => 0, 'delivered' => 0];
 
         foreach ($rows as $i => $row) {
             $z = $i % 2 === 1;
@@ -42,13 +42,11 @@ class ActivityExport
             $x->row([
                 [$row['name'], 'text'],
                 [$row['role'] === 'admin' ? 'مدير' : 'عون', 'center'],
-                [$row['reviewed'], 'int'],
-                [$row['approved'], 'int'],
-                [$row['corrections'], 'int'],
-                [$row['rejected'], 'int'],
-                [$row['ready'], 'int'],
                 [$row['checked_in'], 'int'],
-                [$row['correction_rate'], 'pct'],
+                [$row['processing'], 'int'],
+                [$row['ready'], 'int'],
+                [$row['rejected'], 'int'],
+                [$row['delivered'], 'int'],
                 [$row['rejection_rate'], 'pct'],
             ], 'text', $z);
 
@@ -62,17 +60,16 @@ class ActivityExport
 
             $x->row([
                 ['المجموع', 'total_label'], ['', 'total_label'],
-                [$sum['reviewed'], 'total_int'], [$sum['approved'], 'total_int'], [$sum['corrections'], 'total_int'],
-                [$sum['rejected'], 'total_int'], [$sum['ready'], 'total_int'], [$sum['checked_in'], 'total_int'],
-                [$sum['reviewed'] > 0 ? $sum['corrections'] / $sum['reviewed'] : null, 'total_pct'],
+                [$sum['checked_in'], 'total_int'], [$sum['processing'], 'total_int'], [$sum['ready'], 'total_int'],
+                [$sum['rejected'], 'total_int'], [$sum['delivered'], 'total_int'],
                 [$decisions > 0 ? $sum['rejected'] / $decisions : null, 'total_pct'],
             ], 'total_label', height: 22);
         }
 
         $x->blankRow();
-        $x->row([['«راجعها» = قبلها + طلب تصحيحها. نسبة الرفض = المرفوض ÷ (المرفوض + الجاهز للاستلام). العمليات الآلية (الغياب والتذكيرات) لا تُحسب لأي عون.', 'subtitle']], 'subtitle');
+        $x->row([['نسبة الرفض = المرفوض ÷ (المرفوض + الجاهز للاستلام). العمليات الآلية (الغياب والتذكيرات والجهوزية التلقائية) لا تُحسب لأي عون.', 'subtitle']], 'subtitle');
 
-        $x->freezeThrough($header)->autoFilter($header, 1, 10, $header + count($rows));
+        $x->freezeThrough($header)->autoFilter($header, 1, 8, $header + count($rows));
 
         return [$x->build(), count($rows)];
     }

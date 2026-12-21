@@ -113,19 +113,19 @@ class ActivityReportTest extends TestCase
         ];
 
         foreach ($moments as $at) {
-            $this->record($this->karim, ActivityAction::ReviewApproved, $at);
+            $this->record($this->karim, ActivityAction::ProcessingStarted, $at);
         }
 
-        $this->assertSame(3, $this->summaryRow('period=today', $this->karim)['approved']);
-        $this->assertSame(3, $this->summaryRow('', $this->karim)['approved']); // الافتراضي = اليوم
-        $this->assertSame(7, $this->summaryRow('period=week', $this->karim)['approved']);
-        $this->assertSame(11, $this->summaryRow('period=month', $this->karim)['approved']);
-        $this->assertSame(2, $this->summaryRow('period=custom&from=2026-11-07&to=2026-11-08', $this->karim)['approved']);
-        $this->assertSame(13, $this->summaryRow('period=custom&from=2026-10-31&to=2026-12-01', $this->karim)['approved']);
+        $this->assertSame(3, $this->summaryRow('period=today', $this->karim)['processing']);
+        $this->assertSame(3, $this->summaryRow('', $this->karim)['processing']); // الافتراضي = اليوم
+        $this->assertSame(7, $this->summaryRow('period=week', $this->karim)['processing']);
+        $this->assertSame(11, $this->summaryRow('period=month', $this->karim)['processing']);
+        $this->assertSame(2, $this->summaryRow('period=custom&from=2026-11-07&to=2026-11-08', $this->karim)['processing']);
+        $this->assertSame(13, $this->summaryRow('period=custom&from=2026-10-31&to=2026-12-01', $this->karim)['processing']);
 
         // بداية الأسبوع قابلة للتعديل: بالاثنين يصير الأسبوع 09 → 15 نوفمبر
         config(['activity.week_starts_on' => 1]);
-        $this->assertSame(7, $this->summaryRow('period=week', $this->karim)['approved']);
+        $this->assertSame(7, $this->summaryRow('period=week', $this->karim)['processing']);
         $range = $this->getJson('/api/admin/activity/summary?period=week')->json('range');
         $this->assertSame(['2026-11-09', '2026-11-15'], [$range['from'], $range['to']]);
 
@@ -138,48 +138,47 @@ class ActivityReportTest extends TestCase
     {
         $at = '2026-11-11 09:00:00';
 
-        foreach (range(1, 6) as $i) {
-            $this->record($this->karim, ActivityAction::ReviewApproved, $at);
-        }
-        foreach (range(1, 2) as $i) {
-            $this->record($this->karim, ActivityAction::CorrectionRequested, $at, ['note' => 'ينقص']);
-        }
-        $this->record($this->karim, ActivityAction::DossierRejected, $at, ['note' => 'سبب']);
-        foreach (range(1, 3) as $i) {
-            $this->record($this->karim, ActivityAction::DossierReady, $at);
-        }
         foreach (range(1, 5) as $i) {
             $this->record($this->karim, ActivityAction::CheckedIn, $at);
         }
-        // لا تدخل الأعمدة: تعديل ملاحظة، بدء معالجة
-        $this->record($this->karim, ActivityAction::CorrectionNoteEdited, $at);
-        $this->record($this->karim, ActivityAction::ProcessingStarted, $at);
+        foreach (range(1, 4) as $i) {
+            $this->record($this->karim, ActivityAction::ProcessingStarted, $at);
+        }
+        foreach (range(1, 3) as $i) {
+            $this->record($this->karim, ActivityAction::DossierReady, $at);
+        }
+        $this->record($this->karim, ActivityAction::DossierRejected, $at, ['note' => 'سبب']);
+        foreach (range(1, 2) as $i) {
+            $this->record($this->karim, ActivityAction::DocumentDelivered, $at);
+        }
+        // لا تدخل الأعمدة: إلغاء غياب، تصحيح تاريخ ميلاد
+        $this->record($this->karim, ActivityAction::AbsenceReverted, $at);
+        $this->record($this->karim, ActivityAction::BirthDateCorrected, $at);
 
         // النظام الآلي لا يُنسب لأحد، والمدير يظهر بصفّه
         $this->record(null, ActivityAction::MarkedAbsent, $at);
         $this->record(null, ActivityAction::ReminderSent, $at);
-        $this->record($this->admin, ActivityAction::ReviewApproved, $at);
+        $this->record($this->admin, ActivityAction::ProcessingStarted, $at);
 
         Sanctum::actingAs($this->admin);
         $rows = $this->getJson('/api/admin/activity/summary?period=today')->assertOk()->json('data');
 
         $karim = collect($rows)->firstWhere('actor_id', $this->karim->id);
         $this->assertSame(
-            ['reviewed' => 8, 'approved' => 6, 'corrections' => 2, 'rejected' => 1, 'ready' => 3, 'checked_in' => 5, 'total' => 19],
-            array_intersect_key($karim, array_flip(['reviewed', 'approved', 'corrections', 'rejected', 'ready', 'checked_in', 'total']))
+            ['checked_in' => 5, 'processing' => 4, 'ready' => 3, 'rejected' => 1, 'delivered' => 2, 'total' => 17],
+            array_intersect_key($karim, array_flip(['checked_in', 'processing', 'ready', 'rejected', 'delivered', 'total']))
         );
-        $this->assertEqualsWithDelta(0.25, $karim['correction_rate'], 0.0001); // 2 ÷ 8
         $this->assertEqualsWithDelta(0.25, $karim['rejection_rate'], 0.0001);  // 1 ÷ (1 + 3)
+        $this->assertArrayNotHasKey('correction_rate', $karim);
 
         // عون بلا نشاط يظهر بأصفار وبلا نسب
         $amina = collect($rows)->firstWhere('actor_id', $this->amina->id);
         $this->assertSame(0, $amina['total']);
-        $this->assertNull($amina['correction_rate']);
         $this->assertNull($amina['rejection_rate']);
 
         // المدير يظهر لأنه عمل
         $admin = collect($rows)->firstWhere('actor_id', $this->admin->id);
-        $this->assertSame(['admin', 1], [$admin['role'], $admin['approved']]);
+        $this->assertSame(['admin', 1], [$admin['role'], $admin['processing']]);
 
         // أبجدي بالاسم، لا بالأرقام
         $names = array_column($rows, 'name');
@@ -192,13 +191,13 @@ class ActivityReportTest extends TestCase
     public function test_detail_log_filters_pagination_and_masked_phone(): void
     {
         foreach (range(1, 30) as $i) {
-            $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-11 09:00:00', [
+            $this->record($this->karim, ActivityAction::ProcessingStarted, '2026-11-11 09:00:00', [
                 'meta' => ['receipt_number' => sprintf('DRK-2026-%06d', $i), 'phone_last4' => '4321'],
             ]);
         }
         $this->record($this->karim, ActivityAction::DossierRejected, '2026-11-11 09:30:00', ['note' => 'وثيقة مزوّرة']);
-        $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-09 09:00:00');
-        $this->record($this->amina, ActivityAction::ReviewApproved, '2026-11-11 09:00:00');
+        $this->record($this->karim, ActivityAction::ProcessingStarted, '2026-11-09 09:00:00');
+        $this->record($this->amina, ActivityAction::ProcessingStarted, '2026-11-11 09:00:00');
         $this->record($this->admin, ActivityAction::DayClosed, '2026-11-11 09:00:00', ['note' => 'عطلة']);
         $this->record(null, ActivityAction::MarkedAbsent, '2026-11-11 09:00:00');
 
@@ -225,7 +224,7 @@ class ActivityReportTest extends TestCase
 
         // مرشّح نوع العملية + التاريخ
         $this->getJson("/api/admin/activity/logs?period=today&actor_id={$this->karim->id}&action=dossier_rejected")->assertJsonPath('meta.total', 1);
-        $this->getJson("/api/admin/activity/logs?period=week&actor_id={$this->karim->id}&action=review_approved")->assertJsonPath('meta.total', 31);
+        $this->getJson("/api/admin/activity/logs?period=week&actor_id={$this->karim->id}&action=processing_started")->assertJsonPath('meta.total', 31);
         $this->getJson("/api/admin/activity/logs?period=custom&from=2026-11-09&to=2026-11-09&actor_id={$this->karim->id}")->assertJsonPath('meta.total', 1);
         $this->getJson('/api/admin/activity/logs?period=today&action=not_an_action')->assertStatus(422);
 
@@ -259,8 +258,8 @@ class ActivityReportTest extends TestCase
         $this->record($this->amina, ActivityAction::DossierRejected, '2026-11-11 09:00:00', ['note' => 'سبب']);
         $this->record($this->amina, ActivityAction::DossierRejected, '2026-11-11 09:05:00', ['note' => 'سبب']);
         // وعملت خارج ساعات العمل: ليلًا يوم الأربعاء، ويوم الجمعة
-        $this->record($this->amina, ActivityAction::ReviewApproved, '2026-11-11 21:15:00');
-        $this->record($this->amina, ActivityAction::ReviewApproved, '2026-11-13 10:00:00');
+        $this->record($this->amina, ActivityAction::ProcessingStarted, '2026-11-11 21:15:00');
+        $this->record($this->amina, ActivityAction::ProcessingStarted, '2026-11-13 10:00:00');
         // النظام يعمل ليلًا دائمًا ولا يُحسب
         $this->record(null, ActivityAction::ReminderSent, '2026-11-11 03:00:00');
 
@@ -362,10 +361,10 @@ class ActivityReportTest extends TestCase
     public function test_export_is_a_real_excel_file_matching_the_view_and_is_itself_logged(): void
     {
         foreach (range(1, 3) as $i) {
-            $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-11 09:00:00', ['meta' => ['receipt_number' => "DRK-2026-00000{$i}", 'phone_last4' => '4321']]);
+            $this->record($this->karim, ActivityAction::ProcessingStarted, '2026-11-11 09:00:00', ['meta' => ['receipt_number' => "DRK-2026-00000{$i}", 'phone_last4' => '4321']]);
         }
         $this->record($this->karim, ActivityAction::DossierRejected, '2026-11-11 09:30:00', ['note' => '=HYPERLINK("http://x")']);
-        $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-01 09:00:00'); // خارج اليوم
+        $this->record($this->karim, ActivityAction::ProcessingStarted, '2026-11-01 09:00:00'); // خارج اليوم
         $this->record($this->amina, ActivityAction::CheckedIn, '2026-11-11 09:00:00');
 
         Sanctum::actingAs($this->admin);
@@ -384,28 +383,28 @@ class ActivityReportTest extends TestCase
         $this->assertSame('الفترة: 2026-11-11', $rows[2][1]['v']);
 
         $headerRow = array_key_first(array_filter($rows, fn ($r) => ($r[1]['v'] ?? null) === 'العون'));
-        $this->assertSame(['العون', 'الصفة', 'ملفات راجعها', 'قبلها', 'طلب تصحيحها', 'رفضها نهائيًا', 'جاهزة للاستلام', 'استقبلهم', 'نسبة طلبات التصحيح', 'نسبة الرفض'], array_column($rows[$headerRow], 'v'));
+        $this->assertSame(['العون', 'الصفة', 'استقبلهم', 'بدأ معالجتها', 'جاهزة للاستلام', 'رفضها نهائيًا', 'سلّم الوثيقة', 'نسبة الرفض'], array_column($rows[$headerRow], 'v'));
 
         $karimJson = collect($summary)->firstWhere('actor_id', $this->karim->id);
         $karim = $this->rowWhere($rows, 1, 'كريم بوزيد');
         $this->assertSame(
-            [$karimJson['reviewed'], $karimJson['approved'], $karimJson['corrections'], $karimJson['rejected'], $karimJson['ready'], $karimJson['checked_in']],
-            array_map(fn ($i) => (int) $karim[$i]['v'], [3, 4, 5, 6, 7, 8]),
+            [$karimJson['checked_in'], $karimJson['processing'], $karimJson['ready'], $karimJson['rejected'], $karimJson['delivered']],
+            array_map(fn ($i) => (int) $karim[$i]['v'], [3, 4, 5, 6, 7]),
             'أرقام كريم في Excel = أرقام الصفحة'
         );
         $this->assertSame('num', $karim[3]['t'], 'الأعداد أعداد حقيقية لا نصوص');
-        $this->assertEqualsWithDelta(1.0, $karim[10]['v'], 0.0001); // نسبة الرفض: 1 من قرار واحد = 100% (رقم لا نص)
-        $this->assertSame('num', $karim[10]['t']);
+        $this->assertEqualsWithDelta(1.0, $karim[8]['v'], 0.0001); // نسبة الرفض: 1 من قرار واحد = 100% (رقم لا نص)
+        $this->assertSame('num', $karim[8]['t']);
 
         // سطر المجاميع
         $total = $this->rowWhere($rows, 1, 'المجموع');
         $this->assertNotNull($total);
-        foreach ([3 => 'reviewed', 4 => 'approved', 5 => 'corrections', 6 => 'rejected', 7 => 'ready', 8 => 'checked_in'] as $col => $key) {
+        foreach ([3 => 'checked_in', 4 => 'processing', 5 => 'ready', 6 => 'rejected', 7 => 'delivered'] as $col => $key) {
             $this->assertSame(array_sum(array_column($summary, $key)), (int) $total[$col]['v'], "مجموع {$key}");
         }
 
         // الفلتر على صفوف الأعوان فقط لا على المجاميع، وصف العناوين مجمَّد
-        $this->assertSame('A'.$headerRow.':J'.($headerRow + count($summary)), (string) $book['sheet']->autoFilter['ref']);
+        $this->assertSame('A'.$headerRow.':H'.($headerRow + count($summary)), (string) $book['sheet']->autoFilter['ref']);
         $this->assertSame((string) $headerRow, (string) $book['sheet']->sheetViews->sheetView->pane['ySplit']);
 
         // ---- السجل المفصّل بالمرشحات نفسها
@@ -466,11 +465,11 @@ class ActivityReportTest extends TestCase
     public function test_agent_sees_only_their_own_activity(): void
     {
         foreach (range(1, 3) as $i) {
-            $this->record($this->karim, ActivityAction::ReviewApproved, '2026-11-11 09:00:00');
+            $this->record($this->karim, ActivityAction::ProcessingStarted, '2026-11-11 09:00:00');
         }
         $this->record($this->karim, ActivityAction::CheckedIn, '2026-11-11 09:10:00');
-        $this->record($this->amina, ActivityAction::ReviewApproved, '2026-11-11 09:00:00');
-        $this->record($this->admin, ActivityAction::ReviewApproved, '2026-11-11 09:00:00');
+        $this->record($this->amina, ActivityAction::ProcessingStarted, '2026-11-11 09:00:00');
+        $this->record($this->admin, ActivityAction::ProcessingStarted, '2026-11-11 09:00:00');
         $this->record(null, ActivityAction::MarkedAbsent, '2026-11-11 09:00:00');
 
         Sanctum::actingAs($this->karim);
