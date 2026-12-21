@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "9b3064bf499bed172b1a0e5c47e8b44d",
+    "content-hash": "3b77d303956bb86d4d496893b85dbd7d",
     "packages": [
         {
             "name": "archtechx/enums",

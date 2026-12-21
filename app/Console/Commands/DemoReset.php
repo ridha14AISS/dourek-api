@@ -7,7 +7,6 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class DemoReset extends Command
@@ -41,7 +40,6 @@ class DemoReset extends Command
 
         // نفرّغ كل الجداول (ومنها سجل النشاط الذي لا يُحذف من التطبيق) في قاعدة العرض وحدها
         Schema::dropAllTables();
-        Storage::disk('local')->deleteDirectory('demo'); // وثائق العرض فقط
         $this->info('تم مسح قاعدة العرض.');
 
         return Artisan::call('demo:fill', [], $this->output) ?: self::SUCCESS;

@@ -2,18 +2,13 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_returns_a_successful_response(): void
+    /** الجذر يرد بتعريف قصير (الخادم واجهة API فقط) */
+    public function test_root_answers_with_a_short_json_identity(): void
     {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
+        $this->getJson('/')->assertOk()->assertJson(['name' => 'dourek-api', 'status' => 'ok']);
     }
 }

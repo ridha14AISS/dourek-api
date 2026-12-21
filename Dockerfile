@@ -36,8 +36,8 @@ ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
     && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
-# رفع حد حجم الملفات المرفوعة في PHP ليتوافق مع رفع الوثائق (حتى 10MB)
-RUN echo "upload_max_filesize = 10M\npost_max_size = 12M\nmemory_limit = 256M" > /usr/local/etc/php/conf.d/uploads.ini
+# ذاكرة كافية لتوليد وصل PDF (mPDF)؛ لا رفع ملفات في المنصة
+RUN echo "memory_limit = 256M" > /usr/local/etc/php/conf.d/memory.ini
 
 WORKDIR /var/www/html
 
@@ -50,8 +50,7 @@ COPY . .
 
 # إكمال بناء الـ autoloader وتجهيز مجلدات التخزين والصلاحيات
 RUN composer dump-autoload --optimize --no-dev \
-    && mkdir -p storage/app/private/dossiers \
-        storage/framework/cache/data \
+    && mkdir -p storage/framework/cache/data \
         storage/framework/sessions \
         storage/framework/views \
         storage/logs \
