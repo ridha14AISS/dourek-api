@@ -9,6 +9,7 @@ use App\Http\Resources\DossierResource;
 use App\Models\Dossier;
 use App\Services\BookingService;
 use App\Services\DossierPurger;
+use App\Services\OverdueCatchUp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -16,8 +17,10 @@ use Illuminate\Validation\ValidationException;
 
 class DossierController extends Controller
 {
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, OverdueCatchUp $catchUp): AnonymousResourceCollection
     {
+        $catchUp->run(); // الغياب والجهوزية التي فاتت المجدول
+
         $dossiers = $request->user()->dossiers()
             ->with(['appointment.timeSlot', 'pickupAppointment.timeSlot', 'logs'])
             ->latest()

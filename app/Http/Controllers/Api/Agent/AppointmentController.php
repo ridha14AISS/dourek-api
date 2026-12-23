@@ -12,6 +12,7 @@ use App\Models\Appointment;
 use App\Models\Dossier;
 use App\Models\DossierStatusLog;
 use App\Services\ActivityLogger;
+use App\Services\OverdueCatchUp;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -20,9 +21,11 @@ use Illuminate\Validation\ValidationException;
 class AppointmentController extends Controller
 {
     /** EF08: مواعيد اليوم (إيداع واستلام) مرتبة حسب الساعة */
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(Request $request, OverdueCatchUp $catchUp): AnonymousResourceCollection
     {
         $request->validate(['date' => ['nullable', 'date_format:Y-m-d']]);
+
+        $catchUp->run(); // الغياب والجهوزية التي فاتت المجدول
 
         $date = $request->query('date', today()->toDateString());
 
