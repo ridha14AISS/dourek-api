@@ -44,6 +44,8 @@ class DemoFill extends Command
         $this->line('2/2 توليد البيانات الوهمية، قد يستغرق دقيقة...');
         $summary = app(DemoDataBuilder::class)->build(fn (string $step) => $this->line('   '.$step));
 
+        Artisan::call('dossiers:purge-absent'); // كما في التطبيق: لا تبقى ملفات غياب من أيام سابقة
+
         $this->newLine();
         $this->info('تم ملء قاعدة العرض. الأعداد:');
         $this->table(['البند', 'العدد'], collect($summary)->map(fn ($n, $k) => [$k, $n])->values()->all());

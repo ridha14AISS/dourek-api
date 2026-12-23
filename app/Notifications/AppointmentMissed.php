@@ -39,7 +39,7 @@ class AppointmentMissed extends Notification
         return [
             'type'           => 'appointment_missed',
             'title'          => 'فاتك موعدك',
-            'message'        => "لم تحضر في موعدك بتاريخ {$date} الساعة {$time} ({$type->label()}). يُحتسب هذا الغياب إنذارًا{$this->strikeNote($notifiable)}. هل تريد حجز موعد جديد؟",
+            'message'        => "لم تحضر في موعدك بتاريخ {$date} الساعة {$time} ({$type->label()}). يُحتسب هذا الغياب إنذارًا{$this->strikeNote($notifiable)}، ويُحذف ملف الطلب تلقائيًا في نهاية اليوم. هل تريد حجز موعد جديد؟",
             'dossier_id'     => $dossier->id,
             'appointment_id' => $this->appointment->id,
             'receipt_number' => $dossier->receipt_number,

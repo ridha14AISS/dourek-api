@@ -26,3 +26,9 @@ Schedule::command('dossiers:auto-ready')
     ->hourly()
     ->withoutOverlapping(30)
     ->onFailure(fn () => Log::critical('dossiers:auto-ready failed'));
+
+// حذف ملفات الغائبين بعد منتصف الليل (كل ساعة: إن كان الخادم نائمًا وقتها يُحذف في أول ساعة يعمل فيها)
+Schedule::command('dossiers:purge-absent')
+    ->hourly()
+    ->withoutOverlapping(30)
+    ->onFailure(fn () => Log::critical('dossiers:purge-absent failed'));

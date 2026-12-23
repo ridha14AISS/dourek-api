@@ -597,7 +597,7 @@ stateDiagram-v2
     ready --> delivered : العون يمسح QR الاستلام
     delivered --> [*]
     rejected --> [*]
-    absent --> [*]
+    absent --> [*] : حذف الملف تلقائيًا بعد انتهاء اليوم (الإنذار يبقى)
 
     note right of ready
         إشعار للمواطن: «وثيقتك جاهزة، احجز موعد الاستلام»

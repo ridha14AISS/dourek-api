@@ -97,7 +97,7 @@ class User extends Authenticatable
     /**
      * أحدث الإنذارات خلال مدة السياسة، الأحدث أولًا (توقيت كل إنذار):
      * - غياب غير معذور عن موعد إيداع (فوات موعد الاستلام لا يُعاقَب عليه، فالوثيقة تبقى بانتظاره)؛
-     * - إلغاء متأخر لموعد إيداع (سجلّ booking_warnings، لأن الإلغاء يحذف الموعد نفسه).
+     * - إلغاء متأخر لموعد إيداع، أو غياب حُذف ملفه (سجلّ booking_warnings، لأن الحذف يشمل الموعد نفسه).
      *
      * @return \Illuminate\Support\Collection<int, Carbon>
      */
@@ -118,6 +118,7 @@ class User extends Authenticatable
             ->pluck('time_slots.ends_at');
 
         $warnings = $this->bookingWarnings()
+            ->where('reason', '!=', BookingWarning::EXCUSED_ABSENCE)
             ->where('created_at', '>=', $since)
             ->orderByDesc('created_at')
             ->limit($limit)

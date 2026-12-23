@@ -6,6 +6,7 @@ use App\Enums\AppointmentStatus;
 use App\Enums\DocumentType;
 use App\Enums\DossierStatus;
 use App\Http\Controllers\Controller;
+use App\Models\BookingWarning;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,6 +47,13 @@ class StatsController extends Controller
             ->select('appointments.status', DB::raw('count(*) as total'))
             ->groupBy('appointments.status')
             ->pluck('total', 'status');
+
+        // غيابات حُذفت ملفاتها تلقائيًا: تبقى محسوبة في الإحصائيات
+        $appointmentStats[AppointmentStatus::Missed->value] = (int) ($appointmentStats[AppointmentStatus::Missed->value] ?? 0)
+            + DB::table('booking_warnings')
+                ->whereIn('reason', [BookingWarning::ABSENCE, BookingWarning::EXCUSED_ABSENCE])
+                ->whereBetween('appointment_starts_at', [$from.' 00:00:00', $to.' 23:59:59'])
+                ->count();
 
         $attended    = (int) ($appointmentStats[AppointmentStatus::Attended->value] ?? 0);
         $missed      = (int) ($appointmentStats[AppointmentStatus::Missed->value] ?? 0);

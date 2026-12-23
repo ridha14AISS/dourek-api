@@ -177,4 +177,18 @@ class BookingWarningTest extends TestCase
         $this->postJson($path)->assertOk()->assertJsonPath('warning.count', 1);
         $this->assertSame(1, $citizen->bookingWarnings()->count());
     }
+
+    public function test_a_citizen_who_already_has_a_warning_can_still_cancel(): void
+    {
+        $citizen = $this->citizen();
+        Sanctum::actingAs($citizen);
+
+        // إشعار الإنذار الأول بلا dossier_id: لا يجوز أن يُفشل حذف الملف التالي
+        foreach ([DocumentType::IdentityCard, DocumentType::Passport] as $i => $type) {
+            $appt = $this->depositIn($citizen, 5, $type);
+            $this->postJson("/api/citizen/appointments/{$appt->id}/cancel")->assertOk()->assertJsonPath('warning.count', $i + 1);
+            $this->assertDatabaseMissing('dossiers', ['id' => $appt->dossier_id]);
+        }
+        $this->assertSame(2, $citizen->notifications()->where('data->type', 'booking_warning')->count());
+    }
 }

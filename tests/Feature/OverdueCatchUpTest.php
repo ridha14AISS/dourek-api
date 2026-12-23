@@ -90,7 +90,7 @@ class OverdueCatchUpTest extends TestCase
     {
         Sanctum::actingAs($this->user(UserRole::Citizen, '0550000001'));
 
-        Artisan::shouldReceive('call')->times(2)->andThrow(new RuntimeException('تعثّر')); // الأمران في أول طلب فقط
+        Artisan::shouldReceive('call')->times(3)->andThrow(new RuntimeException('تعثّر')); // الأوامر في أول طلب فقط
         $this->getJson('/api/citizen/dossiers')->assertOk();
         $this->getJson('/api/citizen/dossiers')->assertOk();
     }

@@ -8,12 +8,12 @@ use Throwable;
 
 /**
  * يعالج ما فات المجدول قبل عرض القوائم: الخادم قد يكون نائمًا وقت نهاية الموعد فلا يُسجَّل الغياب،
- * أو وقت اكتمال مدة الوثيقة فلا تصير جاهزة. يشغّل أمري المجدول نفسيهما (يقفلان ويعيدان الفحص،
- * فلا يتكرر الأثر إن عملا معًا)، مرة في الدقيقة على الأكثر لكل الخادم.
+ * أو وقت اكتمال مدة الوثيقة فلا تصير جاهزة. يشغّل أوامر المجدول نفسها (تقفل وتعيد الفحص،
+ * فلا يتكرر الأثر إن عملت معًا)، مرة في الدقيقة على الأكثر لكل الخادم.
  */
 class OverdueCatchUp
 {
-    private const COMMANDS = ['appointments:mark-absent', 'dossiers:auto-ready'];
+    private const COMMANDS = ['appointments:mark-absent', 'dossiers:auto-ready', 'dossiers:purge-absent'];
 
     private const EVERY_SECONDS = 60;
 

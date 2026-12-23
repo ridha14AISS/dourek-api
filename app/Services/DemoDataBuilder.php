@@ -362,6 +362,7 @@ class DemoDataBuilder
             $status = 'absent';
             $markAt = $this->clampTime($slotEnd->copy()->addMinutes($this->between(11, 25)), $slotEnd, $this->now);
             $this->status($id, 'waiting', 'absent', null, 'لم يحضر في موعده', $markAt);
+            $this->touch[$id] = $markAt->toDateTimeString();
             $this->act($markAt, null, 'marked_absent', 'dossier', $id, 'waiting', 'absent', null, ['receipt_number' => $receipt, 'phone_last4' => $phone4]);
 
             if ($outcome === 'absent_reverted') {
