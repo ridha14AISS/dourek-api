@@ -1,0 +1,18 @@
+{
+  "name": "dourek-ai-video-generator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "مولّد الفيديو التعليمي الآلي لمنصة دورك (Playwright + التعليق الصوتي العربي بالذكاء الاصطناعي + FFmpeg)",
+  "scripts": {
+    "setup": "npm install && npx playwright install chromium",
+    "generate": "node generate-video.mjs --auto-serve",
+    "generate:en": "node generate-video.mjs --auto-serve --en",
+    "generate:live": "node generate-video.mjs",
+    "tts-only": "node generate-video.mjs --tts-only"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright": "^1.52.0"
+  }
+}

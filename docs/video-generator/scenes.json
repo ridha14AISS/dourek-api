@@ -1,0 +1,72 @@
+[
+  {
+    "id": "scene-01",
+    "title": "المقدمة والصفحة الرئيسية",
+    "subtitle": "منصة «دورك» الرقمية — احجز موعد وثائقك البيومترية بلا طابور وبلا انتظار",
+    "voiceover": "وَدَاعًا لِطَوَابِيرِ الِانْتِظَارِ الطَّوِيلَةِ فِي الْبَلَدِيَّة! مَعَ مِنَصَّةِ دَوْرَك الرَّقْمِيَّة، أَصْبَحَ بِإِمْكَانِكَ حَجْزُ مَوْعِدِكَ لِاسْتِخْرَاجِ وَثَائِقِكَ الْبِيُومِتْرِيَّةِ مِنْ هَاتِفِكَ أَوْ حَاسُوبِكَ فِي دَقَائِقَ مَعْدُودَة. لِنَبْدَأْ مَعًا مِنَ الصَّفْحَةِ الرَّئِيسِيَّةِ بِالضَّغْطِ عَلَى زِرِّ ابْدَأِ الْحَجْزَ الآن.",
+    "voiceoverEn": "Say goodbye to long queues at the town hall. With Dourek, you can book an appointment for your biometric documents from your phone or computer, in just a few minutes. Let's start together from the home page, by pressing the Start Booking button."
+  },
+  {
+    "id": "scene-02",
+    "title": "إنشاء حساب برقم الهاتف",
+    "subtitle": "أدخل الاسم واللقب وتاريخ الميلاد والولاية والبلدية ورقم هاتفك وكلمة المرور",
+    "voiceover": "فِي صَفْحَةِ إِنْشَاءِ الْحِسَاب، أَدْخِلِ اسْمَكَ وَلَقَبَكَ، ثُمَّ حَدِّدْ تَارِيخَ مِيلَادِكَ بِدِقَّةٍ بِالْيَوْمِ وَالشَّهْرِ وَالسَّنَة، وَاخْتَرْ وِلَايَتَكَ وَبَلَدِيَّتَك. بَعْدَ ذَلِكَ، أَدْخِلْ رَقْمَ هَاتِفِكَ النَّقَّالِ الْمُكَوَّنَ مِنْ عَشَرَةِ أَرْقَام؛ وَهُوَ الرَّقْمُ الَّذِي سَتَدْخُلُ بِهِ دَائِمًا إِلَى حِسَابِكَ دُونَ الْحَاجَةِ إِلَى بَرِيدٍ إِلِكْتْرُونِيّ. عَيِّنْ كَلِمَةَ الْمُرُورِ وَأَكِّدْهَا، ثُمَّ اضْغَطْ عَلَى إِنْشَاءِ الْحِسَاب.",
+    "voiceoverEn": "On the registration page, enter your first name and last name. Then set your exact date of birth: the day, the month, and the year. Next, choose your province and your municipality. After that, enter your ten digit mobile number. This is the number you will always use to sign in, so no email address is needed. Finally, choose a password, confirm it, and press Create Account."
+  },
+  {
+    "id": "scene-03",
+    "title": "تأكيد بيانات الميلاد والإقامة",
+    "subtitle": "تأكد من مطابقة تاريخ ميلادك لشهادة الميلاد لأنه يُقفل تلقائياً بعد أول حجز",
+    "voiceover": "سَتَظْهَرُ لَكَ نَافِذَةٌ لِتَأْكِيدِ بَيَانَاتِك. تَأَكَّدْ جَيِّدًا مِنْ مُطَابَقَةِ تَارِيخِ مِيلَادِكَ لِشَهَادَةِ الْمِيلَاد، لِأَنَّهُ يُقْفَلُ تِلْقَائِيًّا بَعْدَ أَوَّلِ حَجْزٍ حِفَاظًا عَلَى سَلَامَةِ مِلَفِّك، ثُمَّ اضْغَطْ نَعَم، مُتَأَكِّد.",
+    "voiceoverEn": "A window now asks you to confirm your details. Check carefully that your date of birth matches your birth certificate, because it is locked automatically after your first booking. When everything is correct, press Yes, I'm sure."
+  },
+  {
+    "id": "scene-04",
+    "title": "فضاء المواطن وبداية الحجز",
+    "subtitle": "من «فضائي» اضغط «حجز موعد» ثم اختر «استخراج وثيقة»",
+    "voiceover": "تَهَانِينَا! أَنْتَ الآنَ فِي فَضَائِكَ الشَّخْصِيّ. لِحَجْزِ مَوْعِدٍ جَدِيد، اضْغَطْ عَلَى حَجْزِ مَوْعِد، ثُمَّ اخْتَرْ بِطَاقَةَ اسْتِخْرَاجِ وَثِيقَة لِإِيدَاعِ طَلَبٍ جَدِيدٍ بِالْبَلَدِيَّة.",
+    "voiceoverEn": "Welcome! You are now in your personal space. To make a new appointment, press Book an Appointment. Then choose the first card, Apply for a Document, to submit a new request at your town hall."
+  },
+  {
+    "id": "scene-05",
+    "title": "الخطوة 1: نوع الوثيقة وسبب الطلب",
+    "subtitle": "اختر الوثيقة وسبب الطلب — مع حصة أولوية مخصصة لتلاميذ شهادة التعليم المتوسط",
+    "voiceover": "فِي الْخُطْوَةِ الْأُولَى، حَدِّدْ نَوْعَ الْوَثِيقَةِ الْمَطْلُوبَة: بِطَاقَةَ التَّعْرِيفِ الْوَطَنِيَّة، جَوَازَ السَّفَر، أَوْ رُخْصَةَ السِّيَاقَة، ثُمَّ اخْتَرْ سَبَبَ الطَّلَب: لِأَوَّلِ مَرَّة، تَجْدِيد، أَوْ ضَيَاع. وَإِذَا كُنْتَ تِلْمِيذًا مُقْبِلًا عَلَى امْتِحَانِ شَهَادَةِ التَّعْلِيمِ الْمُتَوَسِّطِ وَتَطْلُبُ بِطَاقَةَ التَّعْرِيفِ لِأَوَّلِ مَرَّة، تَمْنَحُكَ الْمِنَصَّةُ حِصَّةَ أَوْلَوِيَّةٍ مُخَصَّصَةً فِي الْمَوَاعِيد!",
+    "voiceoverEn": "In step one, select the document you need: a national identity card, a passport, or a driving licence. Then choose the reason for your request: first time, renewal, or loss. And if you are a student preparing for the middle school certificate exam, and this is your first identity card, the platform gives you priority, with a reserved share of appointments."
+  },
+  {
+    "id": "scene-06",
+    "title": "الخطوة 2: المعلومات والوثائق المطلوبة",
+    "subtitle": "لا ترفع أي ملف — أحضر يوم الموعد الأصل مع نسخة من كل وثيقة",
+    "voiceover": "فِي الْخُطْوَةِ الثَّانِيَة، تَظْهَرُ مَعْلُومَاتُكَ الشَّخْصِيَّةُ مَحْفُوظَةً تِلْقَائِيًّا، وَتَعْرِضُ لَكَ الْمِنَصَّةُ قَائِمَةَ الْوَثَائِقِ الْمَطْلُوبَةِ بِدِقَّةٍ حَسَبَ حَالَتِك. لَا تَحْتَاجُ لِرَفْعِ أَيِّ مِلَفَّاتٍ عَبْرَ الْإِنْتَرْنِت؛ فَقَطْ أَحْضِرْ مَعَكَ يَوْمَ الْمَوْعِدِ الْأَصْلَ مَعَ نُسْخَةٍ مِنْ كُلِّ وَثِيقَة.",
+    "voiceoverEn": "In step two, your personal information is already filled in for you, and the platform lists exactly which documents your request requires. There is nothing to upload. Simply bring the original, together with one copy of each document, on the day of your appointment."
+  },
+  {
+    "id": "scene-07",
+    "title": "الخطوة 3 و4: اختيار الموعد والتأكيد",
+    "subtitle": "اختر اليوم والفترة الزمنية المناسبة ثم راجع طلبك واضغط «تأكيد الحجز»",
+    "voiceover": "فِي الْخُطْوَةِ الثَّالِثَة، تَصَفَّحِ الْأَيَّامَ الْمُتَاحَةَ وَاخْتَرِ الْيَوْمَ وَالْفَتْرَةَ الزَّمَنِيَّةَ الَّتِي تُنَاسِبُك. وَفِي الْخُطْوَةِ الرَّابِعَة، رَاجِعْ مُلَخَّصَ طَلَبِكَ وَاضْغَطْ عَلَى تَأْكِيدِ الْحَجْز.",
+    "voiceoverEn": "In step three, browse the available days, and pick the day and time slot that suit you best. In step four, review the summary of your request, then press Confirm Booking."
+  },
+  {
+    "id": "scene-08",
+    "title": "وصل الموعد المؤكد ورمز QR",
+    "subtitle": "المس رمز QR لتكبيره عند الشباك يوم الموعد أو حمّل الوصل بصيغة PDF",
+    "voiceover": "عَلَى الْفَوْر، يَصْدُرُ وَصْلُ مَوْعِدِكَ الْمُؤَكَّدِ مُزَوَّدًا بِرَمْزِ الِاسْتِجَابَةِ السَّرِيعَةِ كْيُو آر. يَوْمَ الْمَوْعِد، يَكْفِي أَنْ تَلْمِسَ الرَّمْزَ لِتَكْبِيرِهِ عَلَى شَاشَةِ هَاتِفِكَ وَتُقَدِّمَهُ لِلْعَوْنِ عِنْدَ الشُّبَّاكِ مَعَ وَثَائِقِك، كَمَا يُمْكِنُكَ تَحْمِيلُ الْوَصْلِ بِصِيغَةِ بِي دِي إِف أَوْ طِبَاعَتُهُ.",
+    "voiceoverEn": "Your confirmed appointment receipt is issued immediately, with its own QR code. On the day, just tap the code to enlarge it on your phone, and show it to the agent at the counter along with your documents. You can also download the receipt as a PDF, or print it."
+  },
+  {
+    "id": "scene-09",
+    "title": "إدارة الموعد والإشعارات الذكية",
+    "subtitle": "أجّل موعدك أو ألغه قبل بدايته — والإلغاء قبل أقل من 24 ساعة يُسجَّل إنذاراً",
+    "voiceover": "وَمِنْ فَضَائِكَ الشَّخْصِيّ، يُمْكِنُكَ تَفْعِيلُ إِشْعَارَاتِ الْهَاتِفِ وَتَتَبُّعُ حَالَةِ مِلَفِّكَ لَحْظَةً بِلَحْظَة. وَإِنْ طَرَأَ لَكَ ظَرْف، يُمْكِنُكَ تَأْجِيلُ مَوْعِدِكَ أَوْ إِلْغَاؤُهُ فِي أَيِّ وَقْتٍ قَبْلَ بِدَايَتِه. لَكِنِ انْتَبِه: إِلْغَاءُ مَوْعِدِ الْإِيدَاعِ قَبْلَ أَقَلَّ مِنْ أَرْبَعٍ وَعِشْرِينَ سَاعَةً يُسَجَّلُ إِنْذَارًا فِي حِسَابِك.",
+    "voiceoverEn": "From your personal space, you can turn on phone notifications, and follow the status of your file at every stage. If something comes up, you can reschedule or cancel at any time before your appointment begins. But please note: cancelling a submission appointment less than twenty-four hours in advance adds a warning to your account."
+  },
+  {
+    "id": "scene-10",
+    "title": "حجز موعد استلام الوثيقة الجاهزة",
+    "subtitle": "عند جهوزية وثيقتك يصلك إشعار لتحجز موعد استلامها بكل يسر — دورك، موعدك مضمون",
+    "voiceover": "وَبَعْدَ إِيدَاعِ مِلَفِّكَ وَجُهُوزِيَّةِ وَثِيقَتِكَ، يَصِلُكَ إِشْعَارٌ فَوْرِيٌّ عَلَى هَاتِفِك؛ لِتَدْخُلَ وَتَضْغَطَ عَلَى حَجْزِ مَوْعِدِ الِاسْتِلَام، فَتَخْتَارَ الْوَقْتَ الْمُنَاسِبَ وَتَسْتَلِمَ وَثِيقَتَكَ بِكُلِّ يُسْرٍ وَاحْتِرَام. مِنَصَّةُ دَوْرَك.. وَقْتُكَ ثَمِين، وَمَوْعِدُكَ مَضْمُون!",
+    "voiceoverEn": "Once your document is ready, you will receive a notification. Simply choose the day and time that suit you, and confirm your collection appointment. Then visit the town hall, and pick up your document with ease. Dourek. Your time is valuable, and your appointment is guaranteed."
+  }
+]
